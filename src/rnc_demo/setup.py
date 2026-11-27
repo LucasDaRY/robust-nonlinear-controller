@@ -35,6 +35,7 @@ setup(
         "console_scripts": [
             "trajectory_node = rnc_demo.trajectory_node:main",
             "smc_node = rnc_demo.smc_node:main",
+            "ground_truth_node = rnc_demo.ground_truth_node:main",
         ],
     },
 )

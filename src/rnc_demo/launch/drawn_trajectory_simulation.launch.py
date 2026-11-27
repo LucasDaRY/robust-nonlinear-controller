@@ -114,9 +114,16 @@ def generate_launch_description():
         output="screen",
     )
 
+    ground_truth_node = Node(
+        package="rnc_demo",
+        executable="ground_truth_node",
+        parameters=[{"use_sim_time": use_sim_time, "robot_model_name": model}],
+        output="screen",
+    )
+
     delayed_nodes_cmd = TimerAction(
         period=8.0,
-        actions=[trajectory_node, smc_node],
+        actions=[trajectory_node, smc_node, ground_truth_node],
     )
 
     return LaunchDescription([

@@ -22,7 +22,6 @@ class SMCNode(Node):
         self.declare_parameter('epsilon', 0.08)
         self.declare_parameter('v_max', 0.18)
         self.declare_parameter('w_max', 0.6)
-        self.declare_parameter('filter_alpha', 0.25)
 
         # Souscriptions et publications
         self.sub_odom = self.create_subscription(
@@ -69,42 +68,29 @@ class SMCNode(Node):
 
     def odom_cb(self, msg: Odometry):
         a = self.get_parameter('a').value
-        alpha = self.get_parameter('filter_alpha').value
 
-        raw_x = msg.pose.pose.position.x
-        raw_y = msg.pose.pose.position.y
+        self.x = msg.pose.pose.position.x
+        self.y = msg.pose.pose.position.y
 
         q = msg.pose.pose.orientation
         siny_cosp = 2.0 * (q.w * q.z + q.x * q.y)
         cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
-        raw_psi = math.atan2(siny_cosp, cosy_cosp)
+        self.psi = math.atan2(siny_cosp, cosy_cosp)
 
         if not self.has_odom:
-            self.x = raw_x
-            self.y = raw_y
-            self.cos_psi = math.cos(raw_psi)
-            self.sin_psi = math.sin(raw_psi)
             self.has_odom = True
-        else:
-            self.x = alpha * raw_x + (1.0 - alpha) * self.x
-            self.y = alpha * raw_y + (1.0 - alpha) * self.y
-            self.cos_psi = alpha * math.cos(raw_psi) + (1.0 - alpha) * self.cos_psi
-            self.sin_psi = alpha * math.sin(raw_psi) + (1.0 - alpha) * self.sin_psi
 
-        self.psi = math.atan2(self.sin_psi, self.cos_psi)
-
-        # Mise à jour du point de contrôle déporté h
+        # Point de contrôle déporté
         self.h[0, 0] = self.x + a * math.cos(self.psi)
         self.h[1, 0] = self.y + a * math.sin(self.psi)
 
-        # Publication du chemin filtré pour RViz2
+        # Publication chemin RViz
         stamped = PoseStamped()
         stamped.header.frame_id = 'map'
         stamped.header.stamp = msg.header.stamp
         stamped.pose.position.x = self.x
         stamped.pose.position.y = self.y
-        stamped.pose.orientation.z = math.sin(0.5 * self.psi)
-        stamped.pose.orientation.w = math.cos(0.5 * self.psi)
+        stamped.pose.orientation = msg.pose.pose.orientation
         self._actual_path_msg.poses.append(stamped)
         self._actual_path_msg.header.stamp = stamped.header.stamp
         self.pub_actual_path.publish(self._actual_path_msg)

@@ -1,11 +1,11 @@
 smc_node:
   ros__parameters:
-    lambda_p: 1.2
-    lambda_i: 0.5
+    lambda_p: 2.0
+    lambda_i: 0.6
     lambda_d: 0.0
-    k: 0.03
+    k: 0.10
     a: 0.12
-    epsilon: 0.08
+    epsilon: 0.10
     v_max: 0.18
     w_max: 0.6
-    filter_alpha: 0.25
+    filter_alpha: 1.0
