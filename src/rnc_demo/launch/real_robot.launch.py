@@ -26,7 +26,16 @@ def generate_launch_description():
         parameters=[{"use_sim_time": False}],
     )
 
-    # Odométrie LiDAR scan-à-scan (souscrit nativement à /scan en Best Effort)
+    # Fusion EKF démarre en premier pour publier map -> odom dès les premiers messages /imu
+    ekf_node = Node(
+        package="robot_localization",
+        executable="ekf_node",
+        name="ekf_filter_node",
+        output="screen",
+        parameters=[ekf_config, {"use_sim_time": False}],
+    )
+
+    # Odométrie LiDAR lancée après 2s une fois l'arbre TF complet disponible
     rf2o_node = Node(
         package="rf2o_laser_odometry",
         executable="rf2o_laser_odometry_node",
@@ -39,21 +48,12 @@ def generate_launch_description():
             "base_frame_id": "base_footprint_rf2o",
             "odom_frame_id": "map",
             "init_pose_from_topic": "",
-            "freq": 5.0,
+            "freq": 10.0,
             "use_sim_time": False,
         }],
     )
+    delayed_rf2o_cmd = TimerAction(period=2.0, actions=[rf2o_node])
 
-    # Fusion EKF (rf2o x/y + IMU yaw -> publie map -> odom à 50 Hz)
-    ekf_node = Node(
-        package="robot_localization",
-        executable="ekf_node",
-        name="ekf_filter_node",
-        output="screen",
-        parameters=[ekf_config, {"use_sim_time": False}],
-    )
-
-    # RVIZ2
     rviz2_cmd = Node(
         package="rviz2",
         executable="rviz2",
@@ -63,7 +63,6 @@ def generate_launch_description():
         output="screen",
     )
 
-    # NŒUDS DE COMMANDE SMC
     trajectory_node = Node(
         package="rnc_demo",
         executable="trajectory_node",
@@ -84,8 +83,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         tf_base_rf2o,
-        rf2o_node,
         ekf_node,
+        delayed_rf2o_cmd,
         rviz2_cmd,
         delayed_nodes_cmd,
     ])

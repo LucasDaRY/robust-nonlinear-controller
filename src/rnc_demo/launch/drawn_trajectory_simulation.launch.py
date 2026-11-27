@@ -78,7 +78,7 @@ def generate_launch_description():
             "base_frame_id": "base_footprint_rf2o",
             "odom_frame_id": "map",
             "init_pose_from_topic": "",
-            "freq": 5.0,
+            "freq": 10.0,
             "use_sim_time": use_sim_time,
         }],
     )
