@@ -24,10 +24,11 @@ slam_toolbox:
     stack_size_to_use: 40000000
     enable_interactive_mode: false
 
+    # Scan-matching systématique même si les roues ne tournent pas (glissement / translation manuelle)
     use_scan_matching: true
     use_scan_barycenter: true
-    minimum_travel_distance: 0.01
-    minimum_travel_heading: 0.01
+    minimum_travel_distance: 0.0
+    minimum_travel_heading: 0.0
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 3.5
     link_match_minimum_response_fine: 0.1
