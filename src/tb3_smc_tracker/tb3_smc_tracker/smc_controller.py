@@ -225,7 +225,7 @@ class SMCControllerNode(Node):
 
         raw_err_ddot = (err_dot - self.err_dot_prev) / dt
         self.err_ddot_filt = self.alpha * self.err_ddot_filt + (1.0 - self.alpha) * raw_err_ddot
-        err_ddot = self.err_ddot_filt
+        err_ddot = np.clip(self.err_ddot_filt, -1.0, 1.0)
 
         self.err_prev = err.copy()
         self.err_dot_prev = err_dot.copy()

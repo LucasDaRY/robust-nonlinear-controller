@@ -38,7 +38,7 @@ smc_controller:
       epsilon: 0.08
       # Anti-windup intégral et filtrage passe-bas des dérivées numériques (0.0 = brut, 0.7 = lissé)
       integral_limit: 0.5
-      deriv_filter_alpha: 0.65
+      deriv_filter_alpha: 0.85
 
     # Limites physiques du TurtleBot3 Burger
     limits:
