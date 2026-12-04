@@ -10,10 +10,10 @@ from launch_ros.actions import Node
 def generate_launch_description():
     turtlebot3_gazebo = get_package_share_directory("turtlebot3_gazebo")
     gazebo_ros = get_package_share_directory("gazebo_ros")
-    turtlebot3_carto = get_package_share_directory("turtlebot3_cartographer")
     rnc_demo = get_package_share_directory("rnc_demo")
 
     model = os.environ.get("TURTLEBOT3_MODEL", "burger")
+    os.environ.setdefault("TURTLEBOT3_MODEL", model)
     urdf_path = os.path.join(
         turtlebot3_gazebo, "models", f"turtlebot3_{model}", "model.sdf"
     )
@@ -56,12 +56,11 @@ def generate_launch_description():
     )
     delayed_spawn_cmd = TimerAction(period=5.0, actions=[spawn_cmd])
 
-    # CARTOGRAPHER (SLAM)
-    cartographer_cmd = IncludeLaunchDescription(
+    mola_slam_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(turtlebot3_carto, "launch", "cartographer.launch.py")
+            os.path.join(rnc_demo, "launch", "mola_slam.launch.py")
         ),
-        launch_arguments={'use_sim_time': use_sim_time}.items()
+        launch_arguments={"use_sim_time": use_sim_time}.items(),
     )
 
     # RVIZ2
@@ -76,9 +75,24 @@ def generate_launch_description():
     delayed_rviz_cmd = TimerAction(period=6.0, actions=[rviz2_cmd])
 
     # CONTROL NODES
-    odom_node = Node(package="rnc_demo", executable="odom_node", output="screen")
-    trajectory_node = Node(package="rnc_demo", executable="trajectory_node", output="screen")
-    smc_node = Node(package="rnc_demo", executable="smc_node", parameters=[smc_config], output="screen")
+    odom_node = Node(
+        package="rnc_demo",
+        executable="odom_node",
+        parameters=[{"use_sim_time": use_sim_time}],
+        output="screen",
+    )
+    trajectory_node = Node(
+        package="rnc_demo",
+        executable="trajectory_node",
+        parameters=[{"use_sim_time": use_sim_time}],
+        output="screen",
+    )
+    smc_node = Node(
+        package="rnc_demo",
+        executable="smc_node",
+        parameters=[smc_config, {"use_sim_time": use_sim_time}],
+        output="screen",
+    )
 
     delayed_nodes_cmd = TimerAction(
         period=8.0,
@@ -94,7 +108,7 @@ def generate_launch_description():
             gzserver_cmd,
             robot_state_publisher_cmd,
             delayed_spawn_cmd,
-            cartographer_cmd,
+            mola_slam_cmd,
             delayed_rviz_cmd,
             delayed_nodes_cmd,
         ]

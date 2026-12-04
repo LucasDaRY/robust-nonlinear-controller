@@ -85,6 +85,14 @@ else
   echo "Workspace is not built yet. Run: scripts/build_workspace.sh" >&2
 fi
 
+if [[ -f "${MOLA_WS}/install/setup.bash" ]]; then
+  # shellcheck disable=SC1091
+  source "${MOLA_WS}/install/setup.bash"
+else
+  echo "MOLA workspace not found at ${MOLA_WS}/install/setup.bash" >&2
+  echo "Build mola_lidar_odometry and mola_state_estimation_simple first." >&2
+fi
+
 # The ROS 2 daemon keeps the middleware settings from the shell that started it.
 ros2 daemon stop >/dev/null 2>&1 || true
 
