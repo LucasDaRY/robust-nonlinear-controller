@@ -1,0 +1,58 @@
+smc_controller:
+  ros__parameters:
+    # Fréquence de la boucle de contrôle (Hz)
+    control_rate: 30.0
+
+    # Frames TF (la pose fusionnée LiDAR + IMU + Encodeurs est lue dans map -> base_footprint)
+    map_frame: "map"
+    base_frame: "base_footprint"
+
+    # Paramètres de la trajectoire paramétrée :
+    # x_raw(t) = amp_x * sin(freq_mult_x * omega * t)
+    # y_raw(t) = amp_y * cos(freq_mult_y * omega * t) + offset_y
+    trajectory:
+      amp_x: 0.5
+      amp_y: 0.5
+      freq_mult_x: 2.0
+      freq_mult_y: 1.0
+      offset_y: -0.7
+      # Vitesse angulaire omega (rad/s) : à 0.12 rad/s, vitesse linéaire max ~ 0.134 m/s (< 0.22 m/s)
+      omega: 0.12
+      # Distance latérale initiale entre le robot et le départ de la trajectoire (m)
+      initial_lateral_offset: 0.10
+      # Aligne automatiquement le repère de la trajectoire sur la pose initiale du robot + 10 cm latéral
+      align_to_robot_start: true
+      # Nombre de tours à effectuer avant l'arrêt complet (1.0 = un tour fermé)
+      num_laps: 1.0
+
+    # Paramètres du contrôleur non linéaire SMC (Sliding Mode Control)
+    smc:
+      # Déport du point de contrôle h = [x + a*cos(psi), y + a*sin(psi)] (m)
+      a: 0.08
+      # Gains de la surface de glissement s = lambda_p * err + lambda_i * err_int + lambda_d * err_dot
+      lambda_p: 1.6
+      lambda_i: 0.35
+      lambda_d: 0.15
+      # Gain de commutation robuste et épaisseur de couche limite (tanh(s / epsilon))
+      k: 0.18
+      epsilon: 0.08
+      # Anti-windup intégral et filtrage passe-bas des dérivées numériques (0.0 = brut, 0.7 = lissé)
+      integral_limit: 0.5
+      deriv_filter_alpha: 0.65
+
+    # Limites physiques du TurtleBot3 Burger
+    limits:
+      max_linear_vel: 0.22
+      max_angular_vel: 2.84
+
+trajectory_visualizer:
+  ros__parameters:
+    publish_rate: 15.0
+    max_path_points: 2500
+    map_frame: "map"
+    base_frame: "base_footprint"
+    robot_model_name: "burger"
+    # Spawn Gazebo utilisé pour recaler la vérité terrain dans le repère map
+    gazebo_spawn_x: 0.0
+    gazebo_spawn_y: -0.10
+    gazebo_spawn_yaw: 0.0

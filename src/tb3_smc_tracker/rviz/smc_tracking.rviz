@@ -1,0 +1,59 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+      Plane Cell Count: 20
+      Cell Size: 0.5
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+      Show Names: false
+      Show Axes: true
+    - Class: rviz_default_plugins/RobotModel
+      Description Topic:
+        Value: /robot_description
+      Enabled: true
+      Name: RobotModel
+    - Class: rviz_default_plugins/LaserScan
+      Enabled: true
+      Name: LaserScan
+      Size (m): 0.03
+      Style: Flat Squares
+      Topic:
+        Value: /scan
+    - Class: rviz_default_plugins/Path
+      Color: 25; 255; 0
+      Enabled: true
+      Line Width: 0.02
+      Name: Trajectoire Desiree
+      Topic:
+        Value: /smc/desired_path
+    - Class: rviz_default_plugins/Path
+      Color: 0; 170; 255
+      Enabled: true
+      Line Width: 0.02
+      Name: Trajectoire Estimee (Robot)
+      Topic:
+        Value: /smc/estimated_path
+    - Class: rviz_default_plugins/Path
+      Color: 255; 40; 40
+      Enabled: true
+      Line Width: 0.02
+      Name: Trajectoire Gazebo (Verite Terrain)
+      Topic:
+        Value: /smc/ground_truth_path
+  Global Options:
+    Fixed Frame: map
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 220
+      X: 0.0
+      Y: -0.6
