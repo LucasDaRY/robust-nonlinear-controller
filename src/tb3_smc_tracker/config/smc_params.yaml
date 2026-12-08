@@ -1,6 +1,6 @@
 smc_controller:
   ros__parameters:
-    control_rate: 30.0
+    control_rate: 20.0
     map_frame: "map"
     base_frame: "base_footprint"
 
@@ -10,22 +10,33 @@ smc_controller:
       freq_mult_x: 2.0
       freq_mult_y: 1.0
       offset_y: -0.7
-      # Vitesse nominale max ~ 0.10 m/s (laisse >50% de marge sous 0.22 m/s pour rattraper les écarts)
-      omega: 0.09
+      # Régime faible vitesse conforme à l'article (v_max ~ 0.08 m/s)
+      omega: 0.07
       initial_lateral_offset: 0.10
       align_to_robot_start: true
       num_laps: 1.0
 
     smc:
-      # Déport a = 4 cm (< rayon de courbure minimal 6.25 cm des boucles de Lissajous)
-      a: 0.04
-      lambda_p: 2.2
-      lambda_i: 1.8
-      lambda_d: 0.0
-      k: 0.22
-      epsilon: 0.05
-      integral_limit: 0.5
+      # Déport de 10 cm devant l'essieu : évite l'amplification 1/a sur la vitesse angulaire
+      a: 0.10
+      # Gains calibrés selon Riera et al. (2024) : lambda_p^2 > 4 * lambda_d * lambda_i
+      lambda_p: 1.0
+      lambda_i: 0.5
+      lambda_d: 0.000001
+      # Couche limite lisse (k/epsilon = 0.67 s^-1, k/a = 0.8 rad/s) : zéro oscillation
+      k: 0.08
+      epsilon: 0.12
+      integral_limit: 0.25
       deriv_filter_alpha: 0.7
+
+    # Stratégie d'évitement d'obstacles (Section 3.2 de Riera et al., 2024)
+    obstacle_avoidance:
+      enabled: true
+      # Portée min LDS-01 = 0.12 m ; 0.22 m laisse ~13 cm devant le châssis du Burger
+      detection_radius: 0.22
+      min_valid_range: 0.12
+      avoid_linear_vel: 0.05
+      avoid_angular_vel: 0.5
 
     limits:
       max_linear_vel: 0.22

@@ -4,7 +4,9 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.duration import Duration
+from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Twist, PoseStamped
+from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float64MultiArray
 import tf2_ros
 
@@ -23,8 +25,8 @@ class SMCControllerNode(Node):
     def __init__(self):
         super().__init__('smc_controller')
 
-        # Déclaration des paramètres YAML
-        self.declare_parameter('control_rate', 30.0)
+        # Paramètres généraux et trajectoire
+        self.declare_parameter('control_rate', 20.0)
         self.declare_parameter('map_frame', 'map')
         self.declare_parameter('base_frame', 'base_footprint')
 
@@ -33,24 +35,32 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.freq_mult_x', 2.0)
         self.declare_parameter('trajectory.freq_mult_y', 1.0)
         self.declare_parameter('trajectory.offset_y', -0.7)
-        self.declare_parameter('trajectory.omega', 0.12)
+        self.declare_parameter('trajectory.omega', 0.07)
         self.declare_parameter('trajectory.initial_lateral_offset', 0.10)
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.08)
-        self.declare_parameter('smc.lambda_p', 1.6)
-        self.declare_parameter('smc.lambda_i', 0.35)
-        self.declare_parameter('smc.lambda_d', 0.15)
-        self.declare_parameter('smc.k', 0.18)
-        self.declare_parameter('smc.epsilon', 0.08)
-        self.declare_parameter('smc.integral_limit', 0.5)
-        self.declare_parameter('smc.deriv_filter_alpha', 0.65)
+        # Paramètres SMC (Riera et al., 2024)
+        self.declare_parameter('smc.a', 0.10)
+        self.declare_parameter('smc.lambda_p', 1.0)
+        self.declare_parameter('smc.lambda_i', 0.5)
+        self.declare_parameter('smc.lambda_d', 0.000001)
+        self.declare_parameter('smc.k', 0.08)
+        self.declare_parameter('smc.epsilon', 0.12)
+        self.declare_parameter('smc.integral_limit', 0.25)
+        self.declare_parameter('smc.deriv_filter_alpha', 0.7)
 
+        # Paramètres d'évitement d'obstacles (Section 3.2)
+        self.declare_parameter('obstacle_avoidance.enabled', True)
+        self.declare_parameter('obstacle_avoidance.detection_radius', 0.22)
+        self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
+        self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
+        self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
+
+        # Limites physiques TurtleBot3 Burger
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 2.84)
 
-        # Lecture des paramètres
         self.rate = self.get_parameter('control_rate').value
         self.map_frame = self.get_parameter('map_frame').value
         self.base_frame = self.get_parameter('base_frame').value
@@ -74,24 +84,31 @@ class SMCControllerNode(Node):
         self.int_limit = self.get_parameter('smc.integral_limit').value
         self.alpha = self.get_parameter('smc.deriv_filter_alpha').value
 
+        self.obs_enabled = self.get_parameter('obstacle_avoidance.enabled').value
+        self.obs_radius = self.get_parameter('obstacle_avoidance.detection_radius').value
+        self.obs_min_range = self.get_parameter('obstacle_avoidance.min_valid_range').value
+        self.obs_v = self.get_parameter('obstacle_avoidance.avoid_linear_vel').value
+        self.obs_w = self.get_parameter('obstacle_avoidance.avoid_angular_vel').value
+
         self.v_max = self.get_parameter('limits.max_linear_vel').value
         self.w_max = self.get_parameter('limits.max_angular_vel').value
 
         self.lap_duration = self._compute_lap_duration()
         self.total_duration = self.num_laps * self.lap_duration
 
-        # TF2 Listener pour récupérer la pose fusionnée (LiDAR + IMU + Encodeurs)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        # Publishers
+        # Souscription au LiDAR en Best Effort pour l'évitement d'obstacles
+        self.obstacle_detected = False
+        self.create_subscription(LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data)
+
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.desired_pose_pub = self.create_publisher(PoseStamped, '/smc/desired_pose', 10)
         self.estimated_pose_pub = self.create_publisher(PoseStamped, '/smc/estimated_pose', 10)
         self.error_pub = self.create_publisher(Float64MultiArray, '/smc/tracking_error', 10)
 
-        # États internes du SMC
-        self.err_prev = np.zeros(2)
+        self.err_prev = None
         self.err_dot_prev = np.zeros(2)
         self.err_dot_filt = np.zeros(2)
         self.err_ddot_filt = np.zeros(2)
@@ -102,25 +119,39 @@ class SMCControllerNode(Node):
         self.start_time = None
         self.last_time = None
 
-        # Transformation de recalage pour garantir un départ parallèle à 10 cm
         self.traj_origin = np.zeros(2)
         self.traj_rot = np.eye(2)
 
         self.timer = self.create_timer(1.0 / self.rate, self.control_loop)
         self.get_logger().info(
-            f'Contrôleur SMC initialisé (durée cible : {self.total_duration:.2f} s pour {self.num_laps} tour). '
-            'En attente de la fusion TF map -> base_footprint...'
+            f'Contrôleur SMC prêt (durée 1 tour : {self.total_duration:.1f} s). '
+            'En attente de map -> base_footprint...'
         )
 
+    def scan_callback(self, msg: LaserScan):
+        """Détecte les obstacles dans le secteur avant 180° (cos(angle) >= 0)."""
+        if not self.obs_enabled:
+            self.obstacle_detected = False
+            return
+
+        angle = msg.angle_min
+        detected = False
+        for r in msg.ranges:
+            if math.isfinite(r) and self.obs_min_range <= r < self.obs_radius:
+                if math.cos(angle) >= 0.0:
+                    detected = True
+                    break
+            angle += msg.angle_increment
+
+        self.obstacle_detected = detected
+
     def _compute_lap_duration(self) -> float:
-        """Calcule la période exacte d'un tour fermé de la courbe paramétrée."""
         fx = Fraction(str(self.kx)).limit_denominator(100)
         fy = Fraction(str(self.ky)).limit_denominator(100)
         period_cycles = math.lcm(fx.denominator, fy.denominator) / math.gcd(fx.numerator, fy.numerator)
         return period_cycles * (2.0 * math.pi / self.omega)
 
     def _raw_trajectory(self, t: float):
-        """Calcule la position et la vitesse brutes sur la courbe paramétrée."""
         wx = self.kx * self.omega
         wy = self.ky * self.omega
 
@@ -133,7 +164,6 @@ class SMCControllerNode(Node):
         return np.array([x, y]), np.array([xd, yd])
 
     def _setup_trajectory_alignment(self, robot_x: float, robot_y: float, robot_psi: float):
-        """Positionne le départ de la trajectoire parallèlement au robot, à `initial_lateral_offset`."""
         p0, v0 = self._raw_trajectory(0.0)
         psi_traj0 = math.atan2(v0[1], v0[0])
 
@@ -184,21 +214,17 @@ class SMCControllerNode(Node):
             self.last_time = now
             self.initialized = True
             self.get_logger().info(
-                f'Pose initiale acquise ({x:.3f}, {y:.3f}, {psi:.3f} rad). '
-                f'Trajectoire alignée parallèlement à {self.lat_offset*100:.1f} cm.'
+                f'Départ aligné parallèlement à {self.lat_offset*100:.1f} cm.'
             )
             return
 
         t = (now - self.start_time).nanoseconds * 1e-9
 
-        # Arrêt propre une fois le nombre de tours effectué
         if t >= self.total_duration:
             self.cmd_pub.publish(Twist())
             if not self.trajectory_completed:
                 self.trajectory_completed = True
-                self.get_logger().info(
-                    f'Trajectoire terminée ({self.num_laps} tour en {t:.2f} s). Arrêt du robot.'
-                )
+                self.get_logger().info(f'Tour terminé en {t:.1f} s. Arrêt du robot.')
             return
 
         dt = (now - self.last_time).nanoseconds * 1e-9
@@ -207,50 +233,60 @@ class SMCControllerNode(Node):
         self.last_time = now
 
         self.hd, hd_dot = self.get_desired_state(t)
-
-        # Point de contrôle déporté à distance 'a' devant l'essieu
         self.h = np.array([
             x + self.a * math.cos(psi),
             y + self.a * math.sin(psi)
         ])
 
-        # --- Loi de commande par modes glissants (SMC) ---
         err = self.hd - self.h
+        err_norm = float(np.linalg.norm(err))
 
-        self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
+        if self.err_prev is None:
+            self.err_prev = err.copy()
 
-        raw_err_dot = (err - self.err_prev) / dt
-        self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot
-        err_dot = self.err_dot_filt
+        # Évitement d'obstacle prioritaire (Section 3.2 de l'article)
+        if self.obstacle_detected:
+            cmd = Twist()
+            cmd.linear.x = float(self.obs_v)
+            cmd.angular.z = float(self.obs_w)
+            self.cmd_pub.publish(cmd)
+            self.err_prev = err.copy()
+        else:
+            # Intégration conditionnelle (anti-windup lors du ralliement initial > 8 cm)
+            if err_norm < 0.08:
+                self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
+            else:
+                self.err_int *= 0.95
 
-        raw_err_ddot = (err_dot - self.err_dot_prev) / dt
-        self.err_ddot_filt = self.alpha * self.err_ddot_filt + (1.0 - self.alpha) * raw_err_ddot
-        err_ddot = np.clip(self.err_ddot_filt, -1.0, 1.0)
+            raw_err_dot = (err - self.err_prev) / dt
+            self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot
+            err_dot = self.err_dot_filt
 
-        self.err_prev = err.copy()
-        self.err_dot_prev = err_dot.copy()
+            raw_err_ddot = (err_dot - self.err_dot_prev) / dt
+            self.err_ddot_filt = self.alpha * self.err_ddot_filt + (1.0 - self.alpha) * raw_err_ddot
+            err_ddot = np.clip(self.err_ddot_filt, -0.5, 0.5)
 
-        s = self.lambda_p * err + self.lambda_i * self.err_int + self.lambda_d * err_dot
+            self.err_prev = err.copy()
+            self.err_dot_prev = err_dot.copy()
 
-        J_inv = np.array([
-            [math.cos(psi), math.sin(psi)],
-            [-math.sin(psi) / self.a, math.cos(psi) / self.a]
-        ])
+            s = self.lambda_p * err + self.lambda_i * self.err_int + self.lambda_d * err_dot
 
-        term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
-        ua = J_inv @ term_ua
-        ud = J_inv @ (self.k * np.tanh(s / self.epsilon))
-        U = ua + ud
+            J_inv = np.array([
+                [math.cos(psi), math.sin(psi)],
+                [-math.sin(psi) / self.a, math.cos(psi) / self.a]
+            ])
 
-        v_cmd = float(np.clip(U[0], -self.v_max, self.v_max))
-        w_cmd = float(np.clip(U[1], -self.w_max, self.w_max))
+            term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
+            ua = J_inv @ term_ua
+            ud = J_inv @ (self.k * np.tanh(s / self.epsilon))
+            U = ua + ud
 
-        cmd = Twist()
-        cmd.linear.x = v_cmd
-        cmd.angular.z = w_cmd
-        self.cmd_pub.publish(cmd)
+            cmd = Twist()
+            cmd.linear.x = float(np.clip(U[0], -self.v_max, self.v_max))
+            cmd.angular.z = float(np.clip(U[1], -self.w_max, self.w_max))
+            self.cmd_pub.publish(cmd)
 
-        # Publication des poses et erreurs pour visualisation
+        # Publication pour visualisation RViz
         stamp = now.to_msg()
 
         des_msg = PoseStamped()
@@ -279,7 +315,7 @@ class SMCControllerNode(Node):
         self.estimated_pose_pub.publish(est_msg)
 
         err_msg = Float64MultiArray()
-        err_msg.data = [float(err[0]), float(err[1]), float(np.linalg.norm(err))]
+        err_msg.data = [float(err[0]), float(err[1]), err_norm]
         self.error_pub.publish(err_msg)
 
 

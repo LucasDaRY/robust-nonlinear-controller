@@ -4,7 +4,7 @@ ekf_filter_node:
     sensor_timeout: 0.5
     two_d_mode: true
     transform_time_offset: 0.0
-    transform_timeout: 0.2
+    transform_timeout: 0.1
     print_diagnostics: false
     publish_tf: true
     publish_acceleration: false
@@ -14,17 +14,17 @@ ekf_filter_node:
     base_link_frame: base_footprint
     world_frame: map
 
-    # Capteur 1 : Encodeurs roues (/odom) - uniquement vitesses (vx, vyaw) pour interpoler entre scans
+    # Encodeurs roues en différentiel (fluide, sans retard de phase)
     odom0: /odom
-    odom0_config: [false, false, false,
-                   false, false, false,
+    odom0_config: [true,  true,  false,
+                   false, false, true,
                    true,  false, false,
                    false, false, true,
                    false, false, false]
-    odom0_differential: false
+    odom0_differential: true
     odom0_relative: false
 
-    # Capteur 2 : Gyroscope IMU (/imu) - vitesse angulaire vyaw
+    # Gyroscope IMU (vitesse angulaire vyaw)
     imu0: /imu
     imu0_config: [false, false, false,
                   false, false, false,
@@ -35,7 +35,7 @@ ekf_filter_node:
     imu0_relative: false
     imu0_remove_gravitational_acceleration: true
 
-    # Capteur 3 : Recalage LiDAR 2D SLAM (/pose) - autorité directe sur (x, y, yaw)
+    # Recalage LiDAR SLAM global (/pose)
     pose0: /pose
     pose0_config: [true,  true,  false,
                    false, false, true,
@@ -44,7 +44,7 @@ ekf_filter_node:
                    false, false, false]
     pose0_differential: false
     pose0_relative: false
-    pose0_rejection_threshold: 10.0
+    pose0_rejection_threshold: 5.0
 
     process_noise_covariance: [
       0.02, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
@@ -53,12 +53,12 @@ ekf_filter_node:
       0.0,  0.0,  0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.02, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.25, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.25, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.04, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.04, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.04, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,
-      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.05, 0.0,  0.0,  0.0,
+      0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.02, 0.0,  0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,
       0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01

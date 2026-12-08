@@ -13,22 +13,22 @@ slam_toolbox:
     scan_topic: /scan
     mode: mapping
 
-    # Délègue le TF map->odom à l'EKF ; slam_toolbox publie /pose (PoseWithCovarianceStamped)
+    # Délègue map->odom à l'EKF ; slam_toolbox publie /pose
     transform_publish_period: 0.0
-    map_update_interval: 0.5
+    map_update_interval: 1.0
     resolution: 0.05
     max_laser_range: 3.5
-    minimum_time_interval: 0.05
-    transform_timeout: 0.5
-    tf_buffer_duration: 60.0
+    minimum_time_interval: 0.2
+    transform_timeout: 0.3
+    tf_buffer_duration: 30.0
     stack_size_to_use: 40000000
     enable_interactive_mode: false
 
-    # Scan-matching systématique même si les roues ne tournent pas (glissement / translation manuelle)
+    # Seuils natifs adaptés au LiDAR 5 Hz du TurtleBot3 Burger
     use_scan_matching: true
     use_scan_barycenter: true
-    minimum_travel_distance: 0.0
-    minimum_travel_heading: 0.0
+    minimum_travel_distance: 0.05
+    minimum_travel_heading: 0.05
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 3.5
     link_match_minimum_response_fine: 0.1
