@@ -5,37 +5,34 @@ smc_controller:
     frame_id: "odom"
 
     trajectory:
-      amp_x: 0.5
-      amp_y: 0.5
+      amp_x: 0.50
+      amp_y: 0.50
       freq_mult_x: 2.0
       freq_mult_y: 1.0
-      offset_y: -0.7
-      # Nominal speed ~0.05 to 0.12 m/s (adapted to TurtleBot3 Burger)
-      omega: 0.11
-      initial_lateral_offset: 0.10
+      offset_y: -0.60
+      omega: 0.075
+      initial_lateral_offset: 0.0
       align_to_robot_start: true
       num_laps: 1.0
 
     smc:
-      a: 0.10
-      lambda_p: 1.0
-      lambda_i: 0.5
+      a: 0.06
+      lambda_p: 1.8
+      lambda_i: 0.6
       lambda_d: 0.000001
-      k: 0.09
-      epsilon: 0.12
+      k: 0.18
+      epsilon: 0.08
       integral_limit: 0.25
       deriv_filter_alpha: 0.7
 
     obstacle_avoidance:
       enabled: true
-      # TurtleBot3 Burger LDS-01/02 min_range is 0.12 m
       detection_radius: 0.22
       min_valid_range: 0.12
       avoid_linear_vel: 0.05
       avoid_angular_vel: 0.5
 
     limits:
-      # TurtleBot3 Burger hardware specifications
       max_linear_vel: 0.22
       max_angular_vel: 2.84
 
