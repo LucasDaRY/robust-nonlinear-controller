@@ -40,26 +40,26 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.11)
+        self.declare_parameter('smc.a', 0.14)
         self.declare_parameter('smc.lambda_p', 1.0)
-        self.declare_parameter('smc.lambda_i', 0.5)
+        self.declare_parameter('smc.lambda_i', 0.4)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.11)
-        self.declare_parameter('smc.epsilon', 0.16)
-        self.declare_parameter('smc.integral_limit', 0.25)
-        self.declare_parameter('smc.anti_windup_radius', 0.25)
+        self.declare_parameter('smc.k', 0.12)
+        self.declare_parameter('smc.epsilon', 0.14)
+        self.declare_parameter('smc.integral_limit', 0.15)
+        self.declare_parameter('smc.anti_windup_radius', 0.06)
         self.declare_parameter('smc.deriv_filter_alpha', 0.80)
         self.declare_parameter('smc.pos_filter_alpha', 0.25)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
-        self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
+        self.declare_parameter('obstacle_avoidance.detection_radius', 0.16)
         self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
         self.declare_parameter('limits.min_linear_vel', 0.015)
         self.declare_parameter('limits.max_linear_vel', 0.22)
-        self.declare_parameter('limits.max_angular_vel', 1.15)
+        self.declare_parameter('limits.max_angular_vel', 0.85)
         self.declare_parameter('limits.max_linear_accel', 0.25)
         self.declare_parameter('limits.max_angular_accel', 2.0)
 
@@ -259,7 +259,7 @@ class SMCControllerNode(Node):
             if err_norm < self.aw_radius:
                 self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
             else:
-                self.err_int *= 0.95
+                self.err_int *= 0.85
 
             raw_err_dot = (err - self.err_prev) / dt
             self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot

@@ -11,7 +11,7 @@ ekf_filter_node:
     base_link_frame: base_footprint
     world_frame: odom
 
-    # 1. Odométrie LiDAR RF2O (/odom_rf2o)
+    # 1. Odométrie LiDAR RF2O (/odom_rf2o) - Position absolue (x, y) dans odom
     odom0: /odom_rf2o
     odom0_config: [true,  true,  false,
                    false, false, false,
@@ -21,9 +21,21 @@ ekf_filter_node:
     odom0_queue_size: 10
     odom0_differential: false
     odom0_relative: false
-    odom0_pose_rejection_threshold: 2.5
+    odom0_pose_rejection_threshold: 12.0
 
-    # 2. IMU (/imu) - Gyroscope & Orientation
+    # 2. Odométrie Roues (/odom) - Uniquement vitesse longitudinale vx (20 Hz)
+    # Laisse vy libre pour que rf2o mesure les poussées latérales sans contrainte.
+    odom1: /odom
+    odom1_config: [false, false, false,
+                   false, false, false,
+                   true,  false, false,
+                   false, false, false,
+                   false, false, false]
+    odom1_queue_size: 10
+    odom1_differential: false
+    odom1_relative: false
+
+    # 3. IMU (/imu) - Gyroscope & Orientation
     imu0: /imu
     imu0_config: [false, false, false,
                   false, false, true,
