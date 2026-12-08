@@ -9,13 +9,13 @@ ekf_filter_node:
     publish_tf: true
     publish_acceleration: false
 
-    # EKF publishes map -> odom; TurtleBot3 / Gazebo publishes odom -> base_footprint
+    # EKF publishes map -> odom; TurtleBot3 bringup publishes odom -> base_footprint
     map_frame: map
     odom_frame: odom
     base_link_frame: base_footprint
     world_frame: map
 
-    # 1. Native wheel odometry (/odom): anchors position (dx, dy), yaw, and zero-velocity stability
+    # 1. TurtleBot3 wheel odometry (/odom): anchors position (dx, dy), yaw, and zero-velocity stability
     odom0: /odom
     odom0_config: [true,  true,  false,
                    false, false, true,
@@ -25,7 +25,7 @@ ekf_filter_node:
     odom0_differential: true
     odom0_relative: false
 
-    # 2. rf2o LiDAR odometry (/odom_rf2o): corrects wheel slip in (dx, dy) with outlier rejection
+    # 2. rf2o LiDAR odometry (/odom_rf2o): corrects wheel slip in (dx, dy) with outlier gate
     odom1: /odom_rf2o
     odom1_config: [true,  true,  false,
                    false, false, false,
@@ -34,9 +34,9 @@ ekf_filter_node:
                    false, false, false]
     odom1_differential: true
     odom1_relative: false
-    odom1_pose_rejection_threshold: 1.5
+    odom1_pose_rejection_threshold: 2.0
 
-    # 3. Onboard IMU gyroscope (/imu): drift-free angular rate vyaw
+    # 3. TurtleBot3 IMU gyroscope (/imu): drift-free angular rate vyaw
     imu0: /imu
     imu0_config: [false, false, false,
                   false, false, false,
