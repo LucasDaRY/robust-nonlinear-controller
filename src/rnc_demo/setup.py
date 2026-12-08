@@ -19,7 +19,6 @@ setup(
                 "launch/drawn_trajectory_simulation.launch.py",
                 "launch/real_robot.launch.py",
                 "launch/mola_slam.launch.py",
-                "launch/displacement_test.launch.py",
             ],
         ),
         ("share/" + package_name + "/worlds", ["worlds/custom_room.world"]),
@@ -30,9 +29,6 @@ setup(
             [
                 "config/smc_params.yaml",
                 "config/mola_lidar2d_points.yaml",
-                "config/sim_displacement_params.yaml",
-                "config/recovery_params.yaml",
-                "config/recovery_mola_params.yaml",
             ],
         ),
         ("share/" + package_name + "/rviz", ["rviz/trajectory.rviz"]),
@@ -50,9 +46,6 @@ setup(
             "odom_node = rnc_demo.odom_node:main",
             "trajectory_node = rnc_demo.trajectory_node:main",
             "smc_node = rnc_demo.smc_node:main",
-            "sim_displacement_node = rnc_demo.sim_displacement_node:main",
-            "recovery_supervisor = rnc_demo.recovery_supervisor:main",
-            "displacement_gui = rnc_demo.displacement_gui:main",
         ],
     },
 )

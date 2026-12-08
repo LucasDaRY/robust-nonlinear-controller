@@ -13,8 +13,6 @@
   <depend>nav_msgs</depend>
   <depend>tf2_ros</depend>
   <exec_depend>gazebo_ros</exec_depend>
-  <exec_depend>gazebo_msgs</exec_depend>
-  <exec_depend>std_srvs</exec_depend>
   <exec_depend>turtlebot3_gazebo</exec_depend>
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>mola_lidar_odometry</exec_depend>

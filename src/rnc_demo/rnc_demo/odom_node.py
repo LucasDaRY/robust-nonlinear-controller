@@ -13,12 +13,7 @@ class OdomNode(Node):
         
         # The publisher remains identical; the SMC node is unaware of the backend change
         self.pub = self.create_publisher(Pose2D, '/robot_pose', 10)
-
-        self.declare_parameter('parent_frame', 'map')
-        self.declare_parameter('child_frame', 'base_footprint')
-        self.parent_frame = self.get_parameter('parent_frame').value
-        self.child_frame = self.get_parameter('child_frame').value
-
+        
         # Tools to listen to the Transform Tree (TF2)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -28,10 +23,10 @@ class OdomNode(Node):
 
     def timer_cb(self):
         try:
-            # Lookup the transform between the absolute map and the robot
+            # Lookup the lidar-corrected pose from MOLA (SLAM) instead of raw wheel odometry
             t = self.tf_buffer.lookup_transform(
-                self.parent_frame,
-                self.child_frame,
+                'map',
+                'base_footprint',
                 rclpy.time.Time())
             
             pose = Pose2D()
