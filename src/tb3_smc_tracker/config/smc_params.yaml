@@ -5,23 +5,23 @@ smc_controller:
     frame_id: "odom"
 
     trajectory:
-      amp_x: 0.50
-      amp_y: 0.50
+      amp_x: 0.5
+      amp_y: 0.5
       freq_mult_x: 2.0
       freq_mult_y: 1.0
-      offset_y: -0.60
-      omega: 0.075
-      initial_lateral_offset: 0.0
+      offset_y: -0.7
+      omega: 0.11
+      initial_lateral_offset: 0.10
       align_to_robot_start: true
       num_laps: 1.0
 
     smc:
-      a: 0.06
-      lambda_p: 1.8
-      lambda_i: 0.6
+      a: 0.08
+      lambda_p: 1.0
+      lambda_i: 0.5
       lambda_d: 0.000001
-      k: 0.18
-      epsilon: 0.08
+      k: 0.11
+      epsilon: 0.05
       integral_limit: 0.25
       deriv_filter_alpha: 0.7
 
