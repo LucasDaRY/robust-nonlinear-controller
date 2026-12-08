@@ -1,7 +1,6 @@
 <?xml version="1.0" ?>
 <sdf version="1.6">
   <world name="smc_arena">
-    <!-- Plugins ROS2 Gazebo : état exact des modèles (vérité terrain) -->
     <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
       <ros>
         <namespace>/gazebo</namespace>
@@ -22,12 +21,10 @@
       <real_time_factor>1</real_time_factor>
     </physics>
 
-    <!-- Champ de vent simulé (activable en augmentant linear_velocity pour tester la robustesse) -->
     <wind>
       <linear_velocity>0.0 0.0 0.0</linear_velocity>
     </wind>
 
-    <!-- Mur Nord (y = +2.0 m) -->
     <model name="wall_north">
       <static>true</static>
       <pose>0 2.0 0.25 0 0 0</pose>
@@ -40,7 +37,6 @@
       </link>
     </model>
 
-    <!-- Mur Sud (y = -2.0 m) -->
     <model name="wall_south">
       <static>true</static>
       <pose>0 -2.0 0.25 0 0 0</pose>
@@ -53,7 +49,6 @@
       </link>
     </model>
 
-    <!-- Mur Est (x = +2.0 m) -->
     <model name="wall_east">
       <static>true</static>
       <pose>2.0 0 0.25 0 0 0</pose>
@@ -66,7 +61,6 @@
       </link>
     </model>
 
-    <!-- Mur Ouest (x = -2.0 m) -->
     <model name="wall_west">
       <static>true</static>
       <pose>-2.0 0 0.25 0 0 0</pose>
@@ -79,7 +73,6 @@
       </link>
     </model>
 
-    <!-- 4 Repères asymétriques pour le LiDAR (hors de la zone de trajectoire) -->
     <model name="landmark_cyl_ne">
       <static>true</static>
       <pose>1.25 0.85 0.25 0 0 0</pose>

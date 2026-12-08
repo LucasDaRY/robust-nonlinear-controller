@@ -1,15 +1,13 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
 def generate_launch_description():
     pkg_share = get_package_share_directory('tb3_smc_tracker')
-    slam_pkg_share = get_package_share_directory('slam_toolbox')
 
     smc_params = LaunchConfiguration('params_file')
     use_sim_time = LaunchConfiguration('use_sim_time')
@@ -25,18 +23,34 @@ def generate_launch_description():
         description='Utiliser l horloge simulée'
     )
 
-    # 1. LiDAR 2D SLAM (publie /pose pour recaler la dérive odométrique)
-    slam_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(slam_pkg_share, 'launch', 'online_async_launch.py')
-        ),
-        launch_arguments={
-            'slam_params_file': os.path.join(pkg_share, 'config', 'slam_toolbox.yaml'),
+    # 1. Odométrie LiDAR 2D (rf2o) : calcule le déplacement entre deux scans
+    rf2o_node = Node(
+        package='rf2o_laser_odometry',
+        executable='rf2o_laser_odometry_node',
+        name='rf2o_laser_odometry',
+        output='screen',
+        parameters=[{
+            'laser_scan_topic': '/scan',
+            'odom_topic': '/odom_rf2o',
+            'publish_tf': False,
+            'base_frame_id': 'base_footprint',
+            'odom_frame_id': 'odom',
+            'init_pose_from_topic': '',
+            'freq': 10.0,
             'use_sim_time': use_sim_time,
-        }.items()
+        }]
     )
 
-    # 2. Filtre de Kalman Étendu (fusionne Encodeurs + IMU + LiDAR /pose)
+    # 2. Repère fixe map -> odom pour RViz2 et le contrôleur SMC
+    static_tf_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='map_to_odom_broadcaster',
+        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
+        parameters=[{'use_sim_time': use_sim_time}]
+    )
+
+    # 3. Filtre de Kalman Étendu (intègre les déplacements rf2o + vx encodeurs + vyaw IMU)
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -48,7 +62,7 @@ def generate_launch_description():
         ]
     )
 
-    # 3. Contrôleur SMC
+    # 4. Contrôleur SMC
     smc_node = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
@@ -60,7 +74,7 @@ def generate_launch_description():
         ]
     )
 
-    # 4. Visualiseur de trajectoires (désirée vs estimée par le robot)
+    # 5. Visualiseur de trajectoires
     viz_node = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -72,7 +86,7 @@ def generate_launch_description():
         ]
     )
 
-    # 5. RViz2
+    # 6. RViz2
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -85,7 +99,8 @@ def generate_launch_description():
     return LaunchDescription([
         declare_params,
         declare_sim_time,
-        slam_launch,
+        rf2o_node,
+        static_tf_node,
         ekf_node,
         smc_node,
         viz_node,

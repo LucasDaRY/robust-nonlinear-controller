@@ -20,7 +20,7 @@ setup(
     zip_safe=True,
     maintainer='Robotics Team',
     maintainer_email='dev@robotics.local',
-    description='Suivi de trajectoire robuste SMC multi-capteurs pour TurtleBot3 Burger',
+    description='Suivi de trajectoire robuste SMC avec rf2o et EKF pour TurtleBot3 Burger',
     license='Apache-2.0',
     entry_points={
         'console_scripts': [

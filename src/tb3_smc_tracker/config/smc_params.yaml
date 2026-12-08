@@ -50,5 +50,5 @@ trajectory_visualizer:
     base_frame: "base_footprint"
     robot_model_name: "burger"
     gazebo_spawn_x: 0.0
-    gazebo_spawn_y: -0.10
+    gazebo_spawn_y: 0.0
     gazebo_spawn_yaw: 0.0
