@@ -9,31 +9,32 @@ ekf_filter_node:
     publish_tf: true
     publish_acceleration: false
 
+    # L'EKF publie uniquement map -> odom (odom -> base_footprint reste géré par le robot/Gazebo)
     map_frame: map
     odom_frame: odom
     base_link_frame: base_footprint
-    world_frame: odom
+    world_frame: map
 
-    # Capteur 1 : Odométrie LiDAR rf2o en mode déplacement + rejet des sauts ponctuels
-    odom0: /odom_rf2o
+    # Capteur 1 : Odométrie native du robot (/odom) en différentiel + vitesses (30 Hz fluide)
+    odom0: /odom
     odom0_config: [true,  true,  false,
                    false, false, true,
-                   false, false, false,
-                   false, false, false,
+                   true,  false, false,
+                   false, false, true,
                    false, false, false]
     odom0_differential: true
     odom0_relative: false
-    odom0_pose_rejection_threshold: 2.5
 
-    # Capteur 2 : Encodeurs roues (/odom) - vitesse longitudinale vx à 30 Hz
-    odom1: /odom
-    odom1_config: [false, false, false,
+    # Capteur 2 : Odométrie LiDAR rf2o (/odom_rf2o) - correction du glissement linéaire (x, y) uniquement
+    odom1: /odom_rf2o
+    odom1_config: [true,  true,  false,
                    false, false, false,
-                   true,  false, false,
+                   false, false, false,
                    false, false, false,
                    false, false, false]
-    odom1_differential: false
+    odom1_differential: true
     odom1_relative: false
+    odom1_pose_rejection_threshold: 1.5
 
     # Capteur 3 : Gyroscope IMU (/imu) - vitesse angulaire vyaw à 30 Hz
     imu0: /imu
@@ -53,8 +54,8 @@ ekf_filter_node:
       0.0,   0.0,   0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.15, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.15, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.05, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.05, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.04, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,

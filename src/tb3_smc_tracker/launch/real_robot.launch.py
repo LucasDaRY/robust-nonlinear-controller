@@ -23,7 +23,6 @@ def generate_launch_description():
         description='Utiliser l horloge simulée'
     )
 
-    # 1. Odométrie LiDAR 2D (rf2o) : calcule le déplacement entre deux scans
     rf2o_node = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
@@ -36,21 +35,11 @@ def generate_launch_description():
             'base_frame_id': 'base_footprint',
             'odom_frame_id': 'odom',
             'init_pose_from_topic': '',
-            'freq': 10.0,
+            'freq': 5.0,
             'use_sim_time': use_sim_time,
         }]
     )
 
-    # 2. Repère fixe map -> odom pour RViz2 et le contrôleur SMC
-    static_tf_node = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='map_to_odom_broadcaster',
-        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
-        parameters=[{'use_sim_time': use_sim_time}]
-    )
-
-    # 3. Filtre de Kalman Étendu (intègre les déplacements rf2o + vx encodeurs + vyaw IMU)
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -62,7 +51,6 @@ def generate_launch_description():
         ]
     )
 
-    # 4. Contrôleur SMC
     smc_node = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
@@ -74,7 +62,6 @@ def generate_launch_description():
         ]
     )
 
-    # 5. Visualiseur de trajectoires
     viz_node = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -86,7 +73,6 @@ def generate_launch_description():
         ]
     )
 
-    # 6. RViz2
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -100,7 +86,6 @@ def generate_launch_description():
         declare_params,
         declare_sim_time,
         rf2o_node,
-        static_tf_node,
         ekf_node,
         smc_node,
         viz_node,

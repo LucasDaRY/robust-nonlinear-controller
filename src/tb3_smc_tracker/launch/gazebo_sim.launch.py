@@ -26,7 +26,6 @@ def generate_launch_description():
         description='Chemin vers le fichier YAML des paramètres SMC'
     )
 
-    # 1. Serveur et client Gazebo avec l'arène LiDAR
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_share, 'launch', 'gazebo.launch.py')
@@ -34,7 +33,6 @@ def generate_launch_description():
         launch_arguments={'world': world_file}.items()
     )
 
-    # 2. Robot State Publisher (URDF TurtleBot3 Burger)
     rsp_node = Node(
         package='robot_state_publisher',
         executable='robot_state_publisher',
@@ -46,7 +44,6 @@ def generate_launch_description():
         }]
     )
 
-    # 3. Spawn du TurtleBot3 Burger à (0, 0, 0), parallèle à la trajectoire décalée de 10 cm
     spawn_entity_node = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -62,13 +59,11 @@ def generate_launch_description():
         output='screen'
     )
 
-    # Laisse 4 s à gzserver sous WSL pour initialiser le service /spawn_entity
     delayed_spawn = TimerAction(
         period=4.0,
         actions=[spawn_entity_node]
     )
 
-    # 4. Odométrie LiDAR 2D (rf2o)
     rf2o_node = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
@@ -81,21 +76,11 @@ def generate_launch_description():
             'base_frame_id': 'base_footprint',
             'odom_frame_id': 'odom',
             'init_pose_from_topic': '',
-            'freq': 10.0,
+            'freq': 5.0,
             'use_sim_time': True,
         }]
     )
 
-    # 5. Repère fixe map -> odom
-    static_tf_node = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='map_to_odom_broadcaster',
-        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
-        parameters=[{'use_sim_time': True}]
-    )
-
-    # 6. Filtre de Kalman Étendu (rf2o + encodeurs + IMU)
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -107,7 +92,6 @@ def generate_launch_description():
         ]
     )
 
-    # 7. Contrôleur SMC
     smc_node = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
@@ -119,7 +103,6 @@ def generate_launch_description():
         ]
     )
 
-    # 8. Visualiseur (Trajectoire désirée + Estimée robot + Vérité terrain Gazebo)
     viz_node = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -131,7 +114,6 @@ def generate_launch_description():
         ]
     )
 
-    # 9. RViz2
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -147,7 +129,6 @@ def generate_launch_description():
         rsp_node,
         delayed_spawn,
         rf2o_node,
-        static_tf_node,
         ekf_node,
         smc_node,
         viz_node,
