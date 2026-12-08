@@ -94,7 +94,19 @@ def generate_launch_description():
 
     delayed_spawn = TimerAction(period=4.0, actions=[spawn_entity_node])
 
-    # RF2O + EKF localization stack (matching real_robot.launch.py)
+    node_tf_rf2o = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='static_tf_odom_rf2o',
+        arguments=[
+            '--x', '0.0', '--y', '0.0', '--z', '0.0',
+            '--yaw', '3.14159265', '--pitch', '0.0', '--roll', '0.0',
+            '--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'
+        ],
+        parameters=[{'use_sim_time': True}],
+        output='screen',
+    )
+
     node_rf2o = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
@@ -121,14 +133,7 @@ def generate_launch_description():
         output='screen',
     )
 
-    node_tf_rf2o = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='static_tf_odom_rf2o',
-        arguments=['--yaw', '3.14159265', '--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
-        parameters=[{'use_sim_time': use_sim_time}],
-        output='screen',
-    )
+    delayed_localization = TimerAction(period=6.0, actions=[node_rf2o, node_ekf])
 
     node_smc = Node(
         package='tb3_smc_tracker',
@@ -164,9 +169,8 @@ def generate_launch_description():
         gazebo_launch,
         rsp_node,
         delayed_spawn,
-        node_rf2o,
-        node_ekf,
         node_tf_rf2o,
+        delayed_localization,
         node_smc,
         node_viz,
         node_rviz,

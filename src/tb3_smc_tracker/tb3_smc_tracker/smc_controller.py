@@ -21,7 +21,7 @@ def quaternion_from_yaw(yaw: float):
 
 
 class SMCControllerNode(Node):
-    """Non-linear Sliding Mode Controller for TurtleBot3 Burger trajectory tracking."""
+    """Non-linear Sliding Mode Controller (Riera et al., Eng. Proc. 2024) for TurtleBot3 Burger."""
 
     def __init__(self):
         super().__init__('smc_controller')
@@ -40,17 +40,17 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.10)
+        self.declare_parameter('smc.a', 0.08)
         self.declare_parameter('smc.lambda_p', 1.0)
         self.declare_parameter('smc.lambda_i', 0.5)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.09)
-        self.declare_parameter('smc.epsilon', 0.12)
+        self.declare_parameter('smc.k', 0.10)
+        self.declare_parameter('smc.epsilon', 0.06)
         self.declare_parameter('smc.integral_limit', 0.25)
         self.declare_parameter('smc.deriv_filter_alpha', 0.7)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
-        self.declare_parameter('obstacle_avoidance.detection_radius', 0.22)
+        self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
         self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
@@ -58,37 +58,37 @@ class SMCControllerNode(Node):
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 2.84)
 
-        self.rate = self.get_parameter('control_rate').value
-        self.odom_topic = self.get_parameter('odom_topic').value
-        self.frame_id = self.get_parameter('frame_id').value
+        self.rate = float(self.get_parameter('control_rate').value)
+        self.odom_topic = str(self.get_parameter('odom_topic').value)
+        self.frame_id = str(self.get_parameter('frame_id').value)
 
-        self.amp_x = self.get_parameter('trajectory.amp_x').value
-        self.amp_y = self.get_parameter('trajectory.amp_y').value
-        self.kx = self.get_parameter('trajectory.freq_mult_x').value
-        self.ky = self.get_parameter('trajectory.freq_mult_y').value
-        self.offset_y = self.get_parameter('trajectory.offset_y').value
-        self.omega = self.get_parameter('trajectory.omega').value
-        self.lat_offset = self.get_parameter('trajectory.initial_lateral_offset').value
-        self.align_to_start = self.get_parameter('trajectory.align_to_robot_start').value
-        self.num_laps = self.get_parameter('trajectory.num_laps').value
+        self.amp_x = float(self.get_parameter('trajectory.amp_x').value)
+        self.amp_y = float(self.get_parameter('trajectory.amp_y').value)
+        self.kx = float(self.get_parameter('trajectory.freq_mult_x').value)
+        self.ky = float(self.get_parameter('trajectory.freq_mult_y').value)
+        self.offset_y = float(self.get_parameter('trajectory.offset_y').value)
+        self.omega = float(self.get_parameter('trajectory.omega').value)
+        self.lat_offset = float(self.get_parameter('trajectory.initial_lateral_offset').value)
+        self.align_to_start = bool(self.get_parameter('trajectory.align_to_robot_start').value)
+        self.num_laps = float(self.get_parameter('trajectory.num_laps').value)
 
-        self.a = self.get_parameter('smc.a').value
-        self.lambda_p = self.get_parameter('smc.lambda_p').value
-        self.lambda_i = self.get_parameter('smc.lambda_i').value
-        self.lambda_d = self.get_parameter('smc.lambda_d').value
-        self.k = self.get_parameter('smc.k').value
-        self.epsilon = self.get_parameter('smc.epsilon').value
-        self.int_limit = self.get_parameter('smc.integral_limit').value
-        self.alpha = self.get_parameter('smc.deriv_filter_alpha').value
+        self.a = float(self.get_parameter('smc.a').value)
+        self.lambda_p = float(self.get_parameter('smc.lambda_p').value)
+        self.lambda_i = float(self.get_parameter('smc.lambda_i').value)
+        self.lambda_d = float(self.get_parameter('smc.lambda_d').value)
+        self.k = float(self.get_parameter('smc.k').value)
+        self.epsilon = float(self.get_parameter('smc.epsilon').value)
+        self.int_limit = float(self.get_parameter('smc.integral_limit').value)
+        self.alpha = float(self.get_parameter('smc.deriv_filter_alpha').value)
 
-        self.obs_enabled = self.get_parameter('obstacle_avoidance.enabled').value
-        self.obs_radius = self.get_parameter('obstacle_avoidance.detection_radius').value
-        self.obs_min_range = self.get_parameter('obstacle_avoidance.min_valid_range').value
-        self.obs_v = self.get_parameter('obstacle_avoidance.avoid_linear_vel').value
-        self.obs_w = self.get_parameter('obstacle_avoidance.avoid_angular_vel').value
+        self.obs_enabled = bool(self.get_parameter('obstacle_avoidance.enabled').value)
+        self.obs_radius = float(self.get_parameter('obstacle_avoidance.detection_radius').value)
+        self.obs_min_range = float(self.get_parameter('obstacle_avoidance.min_valid_range').value)
+        self.obs_v = float(self.get_parameter('obstacle_avoidance.avoid_linear_vel').value)
+        self.obs_w = float(self.get_parameter('obstacle_avoidance.avoid_angular_vel').value)
 
-        self.v_max = self.get_parameter('limits.max_linear_vel').value
-        self.w_max = self.get_parameter('limits.max_angular_vel').value
+        self.v_max = float(self.get_parameter('limits.max_linear_vel').value)
+        self.w_max = float(self.get_parameter('limits.max_angular_vel').value)
 
         self.total_duration = self.num_laps * self._compute_lap_duration()
 
@@ -124,7 +124,7 @@ class SMCControllerNode(Node):
         )
 
     def odom_callback(self, msg: Odometry):
-        """Read filtered robot pose directly from EKF Odometry message."""
+        """Read EKF-filtered robot pose directly in the odom frame."""
         self.x = msg.pose.pose.position.x
         self.y = msg.pose.pose.position.y
         self.psi = yaw_from_quaternion(msg.pose.pose.orientation)
@@ -242,17 +242,20 @@ class SMCControllerNode(Node):
             self.err_prev = err.copy()
             self.err_dot_prev = err_dot.copy()
 
+            # PID sliding surface (Riera et al., 2024, Eq. 4)
             s = self.lambda_p * err + self.lambda_i * self.err_int + self.lambda_d * err_dot
 
+            # Inverse kinematic Jacobian J^{-1} (Eq. 2)
             J_inv = np.array([
                 [math.cos(psi), math.sin(psi)],
                 [-math.sin(psi) / self.a, math.cos(psi) / self.a]
             ])
 
+            # Continuous equivalent control u_a (Eq. 9) + discontinuous reaching control u_d (Eq. 12)
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
             U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
 
-            # Clamp linear velocity to [0.0, v_max] to prevent reverse-equilibrium flips in tight turns
+            # Forward-only velocity clamp [0.0, v_max] prevents reverse-equilibrium flips in tight turns
             cmd = Twist()
             cmd.linear.x = float(np.clip(U[0], 0.0, self.v_max))
             cmd.angular.z = float(np.clip(U[1], -self.w_max, self.w_max))
@@ -285,7 +288,8 @@ def main(args=None):
     finally:
         node.cmd_pub.publish(Twist())
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

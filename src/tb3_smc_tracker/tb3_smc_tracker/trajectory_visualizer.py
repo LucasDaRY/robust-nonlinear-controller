@@ -31,14 +31,14 @@ class TrajectoryVisualizerNode(Node):
         self.declare_parameter('gazebo_spawn_y', 0.0)
         self.declare_parameter('gazebo_spawn_yaw', 0.0)
 
-        self.rate = self.get_parameter('publish_rate').value
-        self.max_pts = self.get_parameter('max_path_points').value
-        self.odom_topic = self.get_parameter('odom_topic').value
-        self.frame_id = self.get_parameter('frame_id').value
-        self.model_name = self.get_parameter('robot_model_name').value
-        self.spawn_x = self.get_parameter('gazebo_spawn_x').value
-        self.spawn_y = self.get_parameter('gazebo_spawn_y').value
-        self.spawn_yaw = self.get_parameter('gazebo_spawn_yaw').value
+        self.rate = float(self.get_parameter('publish_rate').value)
+        self.max_pts = int(self.get_parameter('max_path_points').value)
+        self.odom_topic = str(self.get_parameter('odom_topic').value)
+        self.frame_id = str(self.get_parameter('frame_id').value)
+        self.model_name = str(self.get_parameter('robot_model_name').value)
+        self.spawn_x = float(self.get_parameter('gazebo_spawn_x').value)
+        self.spawn_y = float(self.get_parameter('gazebo_spawn_y').value)
+        self.spawn_yaw = float(self.get_parameter('gazebo_spawn_yaw').value)
 
         self.desired_path = Path()
         self.desired_path.header.frame_id = self.frame_id
@@ -129,7 +129,8 @@ def main(args=None):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

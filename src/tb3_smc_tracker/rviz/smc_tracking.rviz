@@ -88,32 +88,6 @@ Visualization Manager:
       Covariance:
         Value: false
       Enabled: true
-      Keep: 30
-      Name: RF2O_Odometry
-      Position Tolerance: 0.02
-      Shape:
-        Alpha: 0.8
-        Axes Length: 0.15
-        Axes Radius: 0.015
-        Color: 255; 170; 0
-        Head Length: 0.05
-        Head Radius: 0.03
-        Shaft Length: 0.10
-        Shaft Radius: 0.01
-        Value: Arrow
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /odom_rf2o
-      Value: true
-
-    - Angle Tolerance: 0.05
-      Class: rviz_default_plugins/Odometry
-      Covariance:
-        Value: false
-      Enabled: true
       Keep: 40
       Name: EKF_Odometry
       Position Tolerance: 0.02

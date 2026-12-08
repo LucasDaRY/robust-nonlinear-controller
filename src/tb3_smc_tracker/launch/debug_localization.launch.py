@@ -2,7 +2,7 @@ import os
 import subprocess
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, TimerAction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -46,7 +46,21 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration('use_rviz', default='true')
     use_sim_time = LaunchConfiguration('use_sim_time', default='false')
 
-    # 1. RF2O 2D Laser Odometry Node
+    # 1. Static TF: odom -> odom_rf2o with pi yaw rotation to compensate rf2o's [0, 2pi] scan indexing
+    node_tf_rf2o = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='static_tf_odom_rf2o',
+        arguments=[
+            '--x', '0.0', '--y', '0.0', '--z', '0.0',
+            '--yaw', '3.14159265', '--pitch', '0.0', '--roll', '0.0',
+            '--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'
+        ],
+        parameters=[{'use_sim_time': use_sim_time}],
+        output='screen',
+    )
+
+    # 2. RF2O 2D Laser Odometry Node (5 Hz matches TurtleBot3 Burger LDS-01/02)
     node_rf2o = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
@@ -64,7 +78,7 @@ def generate_launch_description():
         output='screen',
     )
 
-    # 2. EKF Filter Node fusing /odom_rf2o and /imu into /odometry/filtered (world_frame: odom)
+    # 3. EKF Filter Node fusing /odom_rf2o and /imu into /odometry/filtered
     ekf_config_path = os.path.join(pkg_share, 'config', 'ekf.yaml')
     node_ekf = Node(
         package='robot_localization',
@@ -74,17 +88,10 @@ def generate_launch_description():
         output='screen',
     )
 
-    # 3. Static TF connecting odom -> odom_rf2o so RViz2 can display /odom_rf2o
-    node_tf_rf2o = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='static_tf_odom_rf2o',
-        arguments=['--yaw', '3.14159265', '--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
-        parameters=[{'use_sim_time': use_sim_time}],
-        output='screen',
-    )
+    # Start rf2o and EKF after 1.5 s so static TF (odom -> odom_rf2o and base_footprint -> base_scan) is active
+    delayed_localization = TimerAction(period=1.5, actions=[node_rf2o, node_ekf])
 
-    # 4. Trajectory Visualizer (records /smc/estimated_path from /odometry/filtered)
+    # 4. Trajectory Visualizer
     node_viz = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -109,9 +116,8 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml')),
         DeclareLaunchArgument('use_rviz', default_value='true'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        node_rf2o,
-        node_ekf,
         node_tf_rf2o,
+        delayed_localization,
         node_viz,
         node_rviz,
     ])

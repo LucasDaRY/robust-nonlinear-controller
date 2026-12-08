@@ -20,14 +20,14 @@ smc_controller:
       lambda_p: 1.0
       lambda_i: 0.5
       lambda_d: 0.000001
-      k: 0.11
-      epsilon: 0.05
+      k: 0.10
+      epsilon: 0.06
       integral_limit: 0.25
       deriv_filter_alpha: 0.7
 
     obstacle_avoidance:
       enabled: true
-      detection_radius: 0.22
+      detection_radius: 0.20
       min_valid_range: 0.12
       avoid_linear_vel: 0.05
       avoid_angular_vel: 0.5
