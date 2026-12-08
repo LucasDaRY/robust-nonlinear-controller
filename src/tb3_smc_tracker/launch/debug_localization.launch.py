@@ -2,7 +2,8 @@ import os
 import subprocess
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -38,72 +39,79 @@ def ensure_rf2o_installed():
 
 def generate_launch_description():
     ensure_rf2o_installed()
+    os.environ.setdefault('TURTLEBOT3_MODEL', 'burger')
+
     pkg_share = get_package_share_directory('tb3_smc_tracker')
+    smc_params = LaunchConfiguration('params_file', default=os.path.join(pkg_share, 'config', 'smc_params.yaml'))
+    use_rviz = LaunchConfiguration('use_rviz', default='true')
+    use_sim_time = LaunchConfiguration('use_sim_time', default='false')
 
-    smc_params = LaunchConfiguration('params_file')
-
-    declare_params = DeclareLaunchArgument(
-        'params_file',
-        default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml'),
-        description='Path to parameter YAML file'
-    )
-
-    # 1. Extended Kalman Filter (publishes map -> odom and /odometry/filtered)
-    ekf_node = Node(
-        package='robot_localization',
-        executable='ekf_node',
-        name='ekf_filter_node',
-        output='screen',
-        parameters=[
-            os.path.join(pkg_share, 'config', 'ekf.yaml'),
-            {'use_sim_time': False}
-        ]
-    )
-
-    # 2. 2D LiDAR Odometry (rf2o) at 5 Hz (TurtleBot3 Burger LDS-01/02 scan rate)
-    rf2o_node = Node(
+    # 1. RF2O 2D Laser Odometry Node
+    node_rf2o = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
         name='rf2o_laser_odometry',
-        output='screen',
         parameters=[{
             'laser_scan_topic': '/scan',
             'odom_topic': '/odom_rf2o',
             'publish_tf': False,
             'base_frame_id': 'base_footprint',
-            'odom_frame_id': 'odom',
+            'odom_frame_id': 'odom_rf2o',
             'init_pose_from_topic': '',
-            'freq': 5.0,
-            'use_sim_time': False,
-        }]
+            'freq': 10.0,
+            'use_sim_time': use_sim_time,
+        }],
+        output='screen',
     )
 
-    # Delay rf2o by 2.0 s so /scan and static TF (base_footprint -> base_scan) are discovered over DDS
-    delayed_rf2o = TimerAction(period=2.0, actions=[rf2o_node])
+    # 2. EKF Filter Node fusing /odom_rf2o and /imu into /odometry/filtered (world_frame: odom)
+    ekf_config_path = os.path.join(pkg_share, 'config', 'ekf.yaml')
+    node_ekf = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        parameters=[ekf_config_path, {'use_sim_time': use_sim_time}],
+        output='screen',
+    )
 
-    # 3. Trajectory Visualizer (draws blue EKF path /smc/estimated_path in RViz2)
-    viz_node = Node(
+    # 3. Static TF connecting odom -> odom_rf2o so RViz2 can display /odom_rf2o
+    node_tf_rf2o = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='static_tf_odom_rf2o',
+        arguments=['--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
+        parameters=[{'use_sim_time': use_sim_time}],
+        output='screen',
+    )
+
+    # 4. Trajectory Visualizer (records /smc/estimated_path from /odometry/filtered)
+    node_viz = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
         name='trajectory_visualizer',
+        parameters=[smc_params, {'use_sim_time': use_sim_time}],
         output='screen',
-        parameters=[smc_params, {'use_sim_time': False}]
     )
 
-    # 4. RViz2 visualization
-    rviz_node = Node(
+    # 5. RViz2
+    rviz_config_file = os.path.join(pkg_share, 'rviz', 'smc_tracking.rviz')
+    node_rviz = Node(
         package='rviz2',
         executable='rviz2',
         name='rviz2',
-        arguments=['-d', os.path.join(pkg_share, 'rviz', 'smc_tracking.rviz')],
-        parameters=[{'use_sim_time': False}],
-        output='screen'
+        arguments=['-d', rviz_config_file],
+        parameters=[{'use_sim_time': use_sim_time}],
+        condition=IfCondition(use_rviz),
+        output='screen',
     )
 
     return LaunchDescription([
-        declare_params,
-        ekf_node,
-        delayed_rf2o,
-        viz_node,
-        rviz_node,
+        DeclareLaunchArgument('params_file', default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml')),
+        DeclareLaunchArgument('use_rviz', default_value='true'),
+        DeclareLaunchArgument('use_sim_time', default_value='false'),
+        node_rf2o,
+        node_ekf,
+        node_tf_rf2o,
+        node_viz,
+        node_rviz,
     ])

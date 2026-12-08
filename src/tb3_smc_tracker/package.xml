@@ -3,7 +3,7 @@
 <package format="3">
   <name>tb3_smc_tracker</name>
   <version>1.0.0</version>
-  <description>Sliding Mode Control trajectory tracker with rf2o and EKF for TurtleBot3 Burger.</description>
+  <description>Sliding Mode Control trajectory tracker using rf2o and EKF localization for TurtleBot3 Burger.</description>
   <maintainer email="dev@robotics.local">Robotics Team</maintainer>
   <license>Apache-2.0</license>
 

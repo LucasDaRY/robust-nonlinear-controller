@@ -2,7 +2,8 @@ import os
 import subprocess
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable, TimerAction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -23,8 +24,11 @@ def ensure_rf2o_installed():
             rf2o_dir = os.path.join(ws_src, 'rf2o_laser_odometry')
             if not os.path.exists(rf2o_dir):
                 subprocess.run(
-                    ['git', 'clone', '--branch', 'ros2',
-                     'https://github.com/MAPIRlab/rf2o_laser_odometry.git', rf2o_dir],
+                    [
+                        'git', 'clone', '--branch', 'ros2',
+                        'https://github.com/MAPIRlab/rf2o_laser_odometry.git',
+                        rf2o_dir
+                    ],
                     check=True
                 )
             subprocess.run(
@@ -36,23 +40,27 @@ def ensure_rf2o_installed():
 
 def generate_launch_description():
     ensure_rf2o_installed()
+    os.environ.setdefault('TURTLEBOT3_MODEL', 'burger')
+
     pkg_share = get_package_share_directory('tb3_smc_tracker')
     gazebo_ros_share = get_package_share_directory('gazebo_ros')
     tb3_gazebo_share = get_package_share_directory('turtlebot3_gazebo')
 
-    smc_params = LaunchConfiguration('params_file')
+    smc_params = LaunchConfiguration('params_file', default=os.path.join(pkg_share, 'config', 'smc_params.yaml'))
+    use_rviz = LaunchConfiguration('use_rviz', default='true')
+
     world_file = os.path.join(pkg_share, 'worlds', 'smc_arena.world')
     urdf_file = os.path.join(tb3_gazebo_share, 'urdf', 'turtlebot3_burger.urdf')
     sdf_file = os.path.join(tb3_gazebo_share, 'models', 'turtlebot3_burger', 'model.sdf')
+    tb3_models_dir = os.path.join(tb3_gazebo_share, 'models')
+
+    existing_model_path = os.environ.get('GAZEBO_MODEL_PATH', '')
+    new_model_path = f'{tb3_models_dir}:{existing_model_path}' if existing_model_path else tb3_models_dir
 
     with open(urdf_file, 'r') as infp:
         robot_desc = infp.read()
 
-    declare_params = DeclareLaunchArgument(
-        'params_file',
-        default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml'),
-        description='Path to SMC parameter YAML file'
-    )
+    set_model_path = SetEnvironmentVariable(name='GAZEBO_MODEL_PATH', value=new_model_path)
 
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -65,8 +73,8 @@ def generate_launch_description():
         package='robot_state_publisher',
         executable='robot_state_publisher',
         name='robot_state_publisher',
-        output='screen',
-        parameters=[{'use_sim_time': True, 'robot_description': robot_desc}]
+        parameters=[{'use_sim_time': True, 'robot_description': robot_desc}],
+        output='screen'
     )
 
     spawn_entity_node = Node(
@@ -86,73 +94,80 @@ def generate_launch_description():
 
     delayed_spawn = TimerAction(period=4.0, actions=[spawn_entity_node])
 
-    ekf_node = Node(
-        package='robot_localization',
-        executable='ekf_node',
-        name='ekf_filter_node',
-        output='screen',
-        parameters=[
-            os.path.join(pkg_share, 'config', 'ekf.yaml'),
-            {'use_sim_time': True}
-        ]
-    )
-
-    # Start EKF after robot spawn and /odom + /imu initialization
-    delayed_ekf = TimerAction(period=6.0, actions=[ekf_node])
-
-    rf2o_node = Node(
+    # RF2O + EKF localization stack (matching real_robot.launch.py)
+    node_rf2o = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
         name='rf2o_laser_odometry',
-        output='screen',
         parameters=[{
             'laser_scan_topic': '/scan',
             'odom_topic': '/odom_rf2o',
             'publish_tf': False,
             'base_frame_id': 'base_footprint',
-            'odom_frame_id': 'odom',
+            'odom_frame_id': 'odom_rf2o',
             'init_pose_from_topic': '',
-            'freq': 5.0,
+            'freq': 10.0,
             'use_sim_time': True,
-        }]
+        }],
+        output='screen',
     )
 
-    # Start rf2o at 8.0 s once Gazebo /scan and base_scan TF are active
-    delayed_rf2o = TimerAction(period=8.0, actions=[rf2o_node])
+    ekf_config_path = os.path.join(pkg_share, 'config', 'ekf.yaml')
+    node_ekf = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        parameters=[ekf_config_path, {'use_sim_time': True}],
+        output='screen',
+    )
 
-    smc_node = Node(
+    node_tf_rf2o = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='static_tf_odom_rf2o',
+        arguments=['--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
+        parameters=[{'use_sim_time': True}],
+        output='screen',
+    )
+
+    node_smc = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
         name='smc_controller',
+        parameters=[smc_params, {'use_sim_time': True}],
         output='screen',
-        parameters=[smc_params, {'use_sim_time': True}]
     )
 
-    viz_node = Node(
+    node_viz = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
         name='trajectory_visualizer',
+        parameters=[smc_params, {'use_sim_time': True}],
         output='screen',
-        parameters=[smc_params, {'use_sim_time': True}]
     )
 
-    rviz_node = Node(
+    rviz_config_file = os.path.join(pkg_share, 'rviz', 'smc_tracking.rviz')
+    node_rviz = Node(
         package='rviz2',
         executable='rviz2',
         name='rviz2',
-        arguments=['-d', os.path.join(pkg_share, 'rviz', 'smc_tracking.rviz')],
+        arguments=['-d', rviz_config_file],
         parameters=[{'use_sim_time': True}],
-        output='screen'
+        condition=IfCondition(use_rviz),
+        output='screen',
     )
 
     return LaunchDescription([
-        declare_params,
+        set_model_path,
+        DeclareLaunchArgument('params_file', default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml')),
+        DeclareLaunchArgument('use_rviz', default_value='true'),
         gazebo_launch,
         rsp_node,
         delayed_spawn,
-        delayed_ekf,
-        delayed_rf2o,
-        smc_node,
-        viz_node,
-        rviz_node,
+        node_rf2o,
+        node_ekf,
+        node_tf_rf2o,
+        node_smc,
+        node_viz,
+        node_rviz,
     ])

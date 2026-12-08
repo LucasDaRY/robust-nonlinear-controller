@@ -17,14 +17,15 @@ def quaternion_from_yaw(yaw: float):
 
 
 class TrajectoryVisualizerNode(Node):
-    """Publishes desired, EKF-estimated, and Gazebo ground-truth paths for RViz2."""
+    """Publishes desired, EKF-estimated, and Gazebo ground-truth paths in odom frame for RViz2."""
 
     def __init__(self):
         super().__init__('trajectory_visualizer')
 
         self.declare_parameter('publish_rate', 15.0)
         self.declare_parameter('max_path_points', 2500)
-        self.declare_parameter('map_frame', 'map')
+        self.declare_parameter('odom_topic', '/odometry/filtered')
+        self.declare_parameter('frame_id', 'odom')
         self.declare_parameter('robot_model_name', 'burger')
         self.declare_parameter('gazebo_spawn_x', 0.0)
         self.declare_parameter('gazebo_spawn_y', 0.0)
@@ -32,27 +33,28 @@ class TrajectoryVisualizerNode(Node):
 
         self.rate = self.get_parameter('publish_rate').value
         self.max_pts = self.get_parameter('max_path_points').value
-        self.map_frame = self.get_parameter('map_frame').value
+        self.odom_topic = self.get_parameter('odom_topic').value
+        self.frame_id = self.get_parameter('frame_id').value
         self.model_name = self.get_parameter('robot_model_name').value
         self.spawn_x = self.get_parameter('gazebo_spawn_x').value
         self.spawn_y = self.get_parameter('gazebo_spawn_y').value
         self.spawn_yaw = self.get_parameter('gazebo_spawn_yaw').value
 
         self.desired_path = Path()
-        self.desired_path.header.frame_id = self.map_frame
+        self.desired_path.header.frame_id = self.frame_id
 
         self.estimated_path = Path()
-        self.estimated_path.header.frame_id = self.map_frame
+        self.estimated_path.header.frame_id = self.frame_id
 
         self.gt_path = Path()
-        self.gt_path.header.frame_id = self.map_frame
+        self.gt_path.header.frame_id = self.frame_id
 
         self.desired_pub = self.create_publisher(Path, '/smc/desired_path', 10)
         self.estimated_pub = self.create_publisher(Path, '/smc/estimated_path', 10)
         self.gt_pub = self.create_publisher(Path, '/smc/ground_truth_path', 10)
 
         self.create_subscription(PoseStamped, '/smc/desired_pose', self.desired_cb, 10)
-        self.create_subscription(Odometry, '/odometry/filtered', self.odom_filtered_cb, 10)
+        self.create_subscription(Odometry, self.odom_topic, self.odom_filtered_cb, 10)
         self.create_subscription(ModelStates, '/gazebo/model_states', self.gazebo_cb, 10)
 
         self.create_timer(1.0 / self.rate, self.publish_paths)
@@ -73,7 +75,7 @@ class TrajectoryVisualizerNode(Node):
     def odom_filtered_cb(self, msg: Odometry):
         ps = PoseStamped()
         ps.header = msg.header
-        ps.header.frame_id = self.map_frame
+        ps.header.frame_id = self.frame_id
         ps.pose = msg.pose.pose
         self._append_pose(self.estimated_path, ps)
 
@@ -94,7 +96,7 @@ class TrajectoryVisualizerNode(Node):
 
         ps = PoseStamped()
         ps.header.stamp = self.get_clock().now().to_msg()
-        ps.header.frame_id = self.map_frame
+        ps.header.frame_id = self.frame_id
         ps.pose.position.x = c * dx - s * dy
         ps.pose.position.y = s * dx + c * dy
         qx, qy, qz, qw = quaternion_from_yaw(yaw_from_quaternion(gz_pose.orientation) - self.spawn_yaw)

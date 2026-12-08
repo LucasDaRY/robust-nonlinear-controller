@@ -1,8 +1,8 @@
 smc_controller:
   ros__parameters:
     control_rate: 20.0
-    map_frame: "map"
-    base_frame: "base_footprint"
+    odom_topic: "/odometry/filtered"
+    frame_id: "odom"
 
     trajectory:
       amp_x: 0.5
@@ -10,7 +10,7 @@ smc_controller:
       freq_mult_x: 2.0
       freq_mult_y: 1.0
       offset_y: -0.7
-      # Nominal speed ~0.05 to 0.12 m/s (adapted to TurtleBot3 Burger motors)
+      # Nominal speed ~0.05 to 0.12 m/s (adapted to TurtleBot3 Burger)
       omega: 0.11
       initial_lateral_offset: 0.10
       align_to_robot_start: true
@@ -43,7 +43,8 @@ trajectory_visualizer:
   ros__parameters:
     publish_rate: 15.0
     max_path_points: 2500
-    map_frame: "map"
+    odom_topic: "/odometry/filtered"
+    frame_id: "odom"
     robot_model_name: "burger"
     gazebo_spawn_x: 0.0
     gazebo_spawn_y: 0.0

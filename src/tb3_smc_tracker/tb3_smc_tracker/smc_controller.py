@@ -3,12 +3,11 @@ import math
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.duration import Duration
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Twist, PoseStamped
+from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float64MultiArray
-import tf2_ros
 
 
 def yaw_from_quaternion(q) -> float:
@@ -28,8 +27,8 @@ class SMCControllerNode(Node):
         super().__init__('smc_controller')
 
         self.declare_parameter('control_rate', 20.0)
-        self.declare_parameter('map_frame', 'map')
-        self.declare_parameter('base_frame', 'base_footprint')
+        self.declare_parameter('odom_topic', '/odometry/filtered')
+        self.declare_parameter('frame_id', 'odom')
 
         self.declare_parameter('trajectory.amp_x', 0.5)
         self.declare_parameter('trajectory.amp_y', 0.5)
@@ -60,8 +59,8 @@ class SMCControllerNode(Node):
         self.declare_parameter('limits.max_angular_vel', 2.84)
 
         self.rate = self.get_parameter('control_rate').value
-        self.map_frame = self.get_parameter('map_frame').value
-        self.base_frame = self.get_parameter('base_frame').value
+        self.odom_topic = self.get_parameter('odom_topic').value
+        self.frame_id = self.get_parameter('frame_id').value
 
         self.amp_x = self.get_parameter('trajectory.amp_x').value
         self.amp_y = self.get_parameter('trajectory.amp_y').value
@@ -93,10 +92,13 @@ class SMCControllerNode(Node):
 
         self.total_duration = self.num_laps * self._compute_lap_duration()
 
-        self.tf_buffer = tf2_ros.Buffer()
-        self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
-
+        self.x = 0.0
+        self.y = 0.0
+        self.psi = 0.0
+        self.odom_received = False
         self.obstacle_detected = False
+
+        self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 10)
         self.create_subscription(LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
@@ -117,7 +119,16 @@ class SMCControllerNode(Node):
         self.traj_rot = np.eye(2)
 
         self.create_timer(1.0 / self.rate, self.control_loop)
-        self.get_logger().info(f'SMC controller started (duration: {self.total_duration:.1f} s).')
+        self.get_logger().info(
+            f'SMC controller started on {self.odom_topic} (lap duration: {self.total_duration:.1f} s).'
+        )
+
+    def odom_callback(self, msg: Odometry):
+        """Read filtered robot pose directly from EKF Odometry message."""
+        self.x = msg.pose.pose.position.x
+        self.y = msg.pose.pose.position.y
+        self.psi = yaw_from_quaternion(msg.pose.pose.orientation)
+        self.odom_received = True
 
     def scan_callback(self, msg: LaserScan):
         """Detect obstacles in the front 180-degree sector (require at least 3 valid rays)."""
@@ -172,27 +183,11 @@ class SMCControllerNode(Node):
         p_raw, v_raw = self._raw_trajectory(t)
         return self.traj_origin + (self.traj_rot @ p_raw), self.traj_rot @ v_raw
 
-    def lookup_robot_pose(self):
-        try:
-            trans = self.tf_buffer.lookup_transform(
-                self.map_frame,
-                self.base_frame,
-                rclpy.time.Time(),
-                timeout=Duration(seconds=0.05)
-            )
-            x = trans.transform.translation.x
-            y = trans.transform.translation.y
-            psi = yaw_from_quaternion(trans.transform.rotation)
-            return x, y, psi
-        except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
-            return None
-
     def control_loop(self):
-        pose = self.lookup_robot_pose()
-        if pose is None:
+        if not self.odom_received:
             return
 
-        x, y, psi = pose
+        x, y, psi = self.x, self.y, self.psi
         now = self.get_clock().now()
 
         if not self.initialized:
@@ -200,7 +195,7 @@ class SMCControllerNode(Node):
             self.start_time = now
             self.last_time = now
             self.initialized = True
-            self.get_logger().info('Trajectory aligned. Tracking started.')
+            self.get_logger().info(f'Trajectory aligned at ({x:+.2f}, {y:+.2f}). Tracking started.')
             return
 
         t = (now - self.start_time).nanoseconds * 1e-9
@@ -265,7 +260,7 @@ class SMCControllerNode(Node):
 
         des_msg = PoseStamped()
         des_msg.header.stamp = now.to_msg()
-        des_msg.header.frame_id = self.map_frame
+        des_msg.header.frame_id = self.frame_id
         des_msg.pose.position.x = float(hd[0])
         des_msg.pose.position.y = float(hd[1])
         qx, qy, qz, qw = quaternion_from_yaw(math.atan2(hd_dot[1], hd_dot[0]))
