@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -22,6 +22,7 @@ def generate_launch_description():
     enable_recovery = LaunchConfiguration("enable_recovery")
     recovery_params = LaunchConfiguration("recovery_config")
     mola_forward_odom = LaunchConfiguration("mola_forward_odom")
+    start_delay = LaunchConfiguration("start_delay")
 
     mola_slam_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -83,6 +84,16 @@ def generate_launch_description():
         condition=IfCondition(enable_recovery),
     )
 
+    delayed_tracking_cmd = TimerAction(
+        period=start_delay,
+        actions=[
+            trajectory_node,
+            smc_node_normal,
+            smc_node_recovery,
+            recovery_supervisor,
+        ],
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -102,15 +113,20 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "mola_forward_odom",
-                default_value="false",
+                default_value="true",
                 description="Feed wheel odometry from /tf to MOLA",
+            ),
+            DeclareLaunchArgument(
+                "start_delay",
+                default_value="5.0",
+                description=(
+                    "Seconds to wait before starting trajectory tracking, "
+                    "so MOLA builds an initial local map from lidar + odometry"
+                ),
             ),
             mola_slam_cmd,
             rviz2_cmd,
             odom_node,
-            trajectory_node,
-            smc_node_normal,
-            smc_node_recovery,
-            recovery_supervisor,
+            delayed_tracking_cmd,
         ]
     )
