@@ -40,15 +40,16 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.15)
+        self.declare_parameter('smc.a', 0.12)
         self.declare_parameter('smc.lambda_p', 1.0)
-        self.declare_parameter('smc.lambda_i', 0.5)
+        self.declare_parameter('smc.lambda_i', 0.9)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.09)
-        self.declare_parameter('smc.epsilon', 0.18)
-        self.declare_parameter('smc.integral_limit', 0.25)
-        self.declare_parameter('smc.deriv_filter_alpha', 0.85)
-        self.declare_parameter('smc.pos_filter_alpha', 0.35)
+        self.declare_parameter('smc.k', 0.16)
+        self.declare_parameter('smc.epsilon', 0.12)
+        self.declare_parameter('smc.integral_limit', 0.30)
+        self.declare_parameter('smc.anti_windup_radius', 0.25)
+        self.declare_parameter('smc.deriv_filter_alpha', 0.80)
+        self.declare_parameter('smc.pos_filter_alpha', 0.20)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
@@ -56,8 +57,9 @@ class SMCControllerNode(Node):
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
+        self.declare_parameter('limits.min_linear_vel', -0.06)
         self.declare_parameter('limits.max_linear_vel', 0.22)
-        self.declare_parameter('limits.max_angular_vel', 0.75)
+        self.declare_parameter('limits.max_angular_vel', 1.15)
 
         self.rate = float(self.get_parameter('control_rate').value)
         self.odom_topic = str(self.get_parameter('odom_topic').value)
@@ -80,6 +82,7 @@ class SMCControllerNode(Node):
         self.k = float(self.get_parameter('smc.k').value)
         self.epsilon = float(self.get_parameter('smc.epsilon').value)
         self.int_limit = float(self.get_parameter('smc.integral_limit').value)
+        self.aw_radius = float(self.get_parameter('smc.anti_windup_radius').value)
         self.alpha = float(self.get_parameter('smc.deriv_filter_alpha').value)
         self.pos_alpha = float(self.get_parameter('smc.pos_filter_alpha').value)
 
@@ -89,6 +92,7 @@ class SMCControllerNode(Node):
         self.obs_v = float(self.get_parameter('obstacle_avoidance.avoid_linear_vel').value)
         self.obs_w = float(self.get_parameter('obstacle_avoidance.avoid_angular_vel').value)
 
+        self.v_min = float(self.get_parameter('limits.min_linear_vel').value)
         self.v_max = float(self.get_parameter('limits.max_linear_vel').value)
         self.w_max = float(self.get_parameter('limits.max_angular_vel').value)
 
@@ -242,7 +246,7 @@ class SMCControllerNode(Node):
             self.cmd_pub.publish(cmd)
             self.err_prev = err.copy()
         else:
-            if err_norm < 0.08:
+            if err_norm < self.aw_radius:
                 self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
             else:
                 self.err_int *= 0.95
@@ -271,10 +275,10 @@ class SMCControllerNode(Node):
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
             U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
 
-            # Smooth 2.0 s startup ramp + forward-only velocity clamp [0.0, v_max]
+            # Smooth 2.0 s startup ramp + bounded linear/angular velocity
             ramp = min(t / 2.0, 1.0)
             cmd = Twist()
-            cmd.linear.x = float(np.clip(ramp * U[0], 0.0, self.v_max))
+            cmd.linear.x = float(np.clip(ramp * U[0], self.v_min, self.v_max))
             cmd.angular.z = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
             self.cmd_pub.publish(cmd)
 
