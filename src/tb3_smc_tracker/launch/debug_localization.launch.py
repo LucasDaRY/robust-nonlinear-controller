@@ -79,7 +79,7 @@ def generate_launch_description():
         package='tf2_ros',
         executable='static_transform_publisher',
         name='static_tf_odom_rf2o',
-        arguments=['--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
+        arguments=['--yaw', '3.14159265', '--frame-id', 'odom', '--child-frame-id', 'odom_rf2o'],
         parameters=[{'use_sim_time': use_sim_time}],
         output='screen',
     )
