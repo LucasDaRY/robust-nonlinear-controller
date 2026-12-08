@@ -19,6 +19,8 @@ def generate_launch_description():
     publish_local_map = LaunchConfiguration("publish_local_map")
     enforce_planar_motion = LaunchConfiguration("enforce_planar_motion")
     forward_ros_tf_odom_to_mola = LaunchConfiguration("forward_ros_tf_odom_to_mola")
+    imu_topic_name = LaunchConfiguration("imu_topic_name")
+    use_imu_for_lio = LaunchConfiguration("use_imu_for_lio")
 
     disable_mola_footprint_tf = SetEnvironmentVariable("MOLA_TF_FOOTPRINT_LINK", "")
 
@@ -33,6 +35,8 @@ def generate_launch_description():
             "ignore_lidar_pose_from_tf": "False",
             "publish_localization_following_rep105": "True",
             "forward_ros_tf_odom_to_mola": forward_ros_tf_odom_to_mola,
+            "imu_topic_name": imu_topic_name,
+            "use_imu_for_lio": use_imu_for_lio,
             "publish_local_map": publish_local_map,
             "enforce_planar_motion": enforce_planar_motion,
             "mola_tf_base_link": "base_link",
@@ -67,6 +71,17 @@ def generate_launch_description():
                 "forward_ros_tf_odom_to_mola",
                 default_value="true",
                 description="Feed the wheel odometry from /tf to MOLA",
+            ),
+            DeclareLaunchArgument(
+                "imu_topic_name",
+                default_value="/imu",
+                description="sensor_msgs/Imu topic fed to MOLA (gyro deskew, gravity prior)",
+            ),
+            DeclareLaunchArgument(
+                "use_imu_for_lio",
+                default_value="true",
+                description="Enable MOLA LIO mode (IMU-based scan deskew). "
+                            "Set to false if the robot publishes no IMU",
             ),
             disable_mola_footprint_tf,
             mola_slam_cmd,
