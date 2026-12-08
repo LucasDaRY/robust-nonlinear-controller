@@ -40,16 +40,18 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.14)
+        self.declare_parameter('smc.a', 0.12)
         self.declare_parameter('smc.lambda_p', 1.0)
-        self.declare_parameter('smc.lambda_i', 0.4)
+        self.declare_parameter('smc.lambda_i', 0.35)
         self.declare_parameter('smc.lambda_d', 0.000001)
         self.declare_parameter('smc.k', 0.12)
+        self.declare_parameter('smc.k_adapt', 8.0)
+        self.declare_parameter('smc.k_max_mult', 2.5)
         self.declare_parameter('smc.epsilon', 0.14)
-        self.declare_parameter('smc.integral_limit', 0.15)
+        self.declare_parameter('smc.integral_limit', 0.12)
         self.declare_parameter('smc.anti_windup_radius', 0.06)
         self.declare_parameter('smc.deriv_filter_alpha', 0.80)
-        self.declare_parameter('smc.pos_filter_alpha', 0.25)
+        self.declare_parameter('smc.pos_filter_alpha', 0.0)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.16)
@@ -59,9 +61,9 @@ class SMCControllerNode(Node):
 
         self.declare_parameter('limits.min_linear_vel', 0.015)
         self.declare_parameter('limits.max_linear_vel', 0.22)
-        self.declare_parameter('limits.max_angular_vel', 0.85)
-        self.declare_parameter('limits.max_linear_accel', 0.25)
-        self.declare_parameter('limits.max_angular_accel', 2.0)
+        self.declare_parameter('limits.max_angular_vel', 0.95)
+        self.declare_parameter('limits.max_linear_accel', 0.45)
+        self.declare_parameter('limits.max_angular_accel', 3.0)
 
         self.rate = float(self.get_parameter('control_rate').value)
         self.odom_topic = str(self.get_parameter('odom_topic').value)
@@ -82,6 +84,8 @@ class SMCControllerNode(Node):
         self.lambda_i = float(self.get_parameter('smc.lambda_i').value)
         self.lambda_d = float(self.get_parameter('smc.lambda_d').value)
         self.k = float(self.get_parameter('smc.k').value)
+        self.k_adapt = float(self.get_parameter('smc.k_adapt').value)
+        self.k_max_mult = float(self.get_parameter('smc.k_max_mult').value)
         self.epsilon = float(self.get_parameter('smc.epsilon').value)
         self.int_limit = float(self.get_parameter('smc.integral_limit').value)
         self.aw_radius = float(self.get_parameter('smc.anti_windup_radius').value)
@@ -137,10 +141,10 @@ class SMCControllerNode(Node):
         )
 
     def odom_callback(self, msg: Odometry):
-        """Read and lightly smooth EKF-filtered robot pose in the odom frame."""
+        """Read EKF-filtered robot pose directly in the odom frame."""
         raw_x = msg.pose.pose.position.x
         raw_y = msg.pose.pose.position.y
-        if not self.odom_received:
+        if not self.odom_received or self.pos_alpha <= 0.0:
             self.x = raw_x
             self.y = raw_y
         else:
@@ -281,9 +285,13 @@ class SMCControllerNode(Node):
                 [-math.sin(psi) / self.a, math.cos(psi) / self.a]
             ])
 
-            # Continuous equivalent control u_a (Eq. 9) + discontinuous reaching control u_d (Eq. 12)
+            # Adaptive reaching gain: nominal k in steady state, boosted during large disturbances
+            k_mult = min(1.0 + self.k_adapt * max(0.0, err_norm - 0.04), self.k_max_mult)
+            k_eff = self.k * k_mult
+
+            # Continuous equivalent control u_a (Eq. 9) + adaptive reaching control u_d (Eq. 12)
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
-            U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
+            U = J_inv @ term_ua + J_inv @ (k_eff * np.tanh(s / self.epsilon))
 
             # Smooth 2.0 s startup ramp + forward creep floor + slew-rate limiter
             ramp = min(t / 2.0, 1.0)
