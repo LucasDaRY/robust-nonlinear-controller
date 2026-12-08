@@ -4,7 +4,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 
 def generate_launch_description():
@@ -22,6 +22,14 @@ def generate_launch_description():
     imu_topic_name = LaunchConfiguration("imu_topic_name")
     use_imu_for_lio = LaunchConfiguration("use_imu_for_lio")
 
+    # MOLA's launch splices the raw value of use_imu_for_lio into a
+    # PythonExpression, so it must be a Python bool literal: normalize
+    # any common truthy/falsy casing (true/True/1/yes...) before passing it.
+    use_imu_for_lio_python = PythonExpression([
+        "'True' if '", use_imu_for_lio,
+        "'.strip().lower() in ('true', '1', 'yes', 'on') else 'False'",
+    ])
+
     disable_mola_footprint_tf = SetEnvironmentVariable("MOLA_TF_FOOTPRINT_LINK", "")
 
     mola_slam_cmd = IncludeLaunchDescription(
@@ -36,7 +44,7 @@ def generate_launch_description():
             "publish_localization_following_rep105": "True",
             "forward_ros_tf_odom_to_mola": forward_ros_tf_odom_to_mola,
             "imu_topic_name": imu_topic_name,
-            "use_imu_for_lio": use_imu_for_lio,
+            "use_imu_for_lio": use_imu_for_lio_python,
             "publish_local_map": publish_local_map,
             "enforce_planar_motion": enforce_planar_motion,
             "mola_tf_base_link": "base_link",
