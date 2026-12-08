@@ -16,14 +16,15 @@ smc_controller:
       num_laps: 1.0
 
     smc:
-      a: 0.08
+      a: 0.15
       lambda_p: 1.0
       lambda_i: 0.5
       lambda_d: 0.000001
-      k: 0.10
-      epsilon: 0.06
+      k: 0.09
+      epsilon: 0.18
       integral_limit: 0.25
-      deriv_filter_alpha: 0.7
+      deriv_filter_alpha: 0.85
+      pos_filter_alpha: 0.35
 
     obstacle_avoidance:
       enabled: true

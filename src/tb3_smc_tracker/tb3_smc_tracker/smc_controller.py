@@ -40,14 +40,15 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.08)
+        self.declare_parameter('smc.a', 0.15)
         self.declare_parameter('smc.lambda_p', 1.0)
         self.declare_parameter('smc.lambda_i', 0.5)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.10)
-        self.declare_parameter('smc.epsilon', 0.06)
+        self.declare_parameter('smc.k', 0.09)
+        self.declare_parameter('smc.epsilon', 0.18)
         self.declare_parameter('smc.integral_limit', 0.25)
-        self.declare_parameter('smc.deriv_filter_alpha', 0.7)
+        self.declare_parameter('smc.deriv_filter_alpha', 0.85)
+        self.declare_parameter('smc.pos_filter_alpha', 0.35)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
@@ -80,6 +81,7 @@ class SMCControllerNode(Node):
         self.epsilon = float(self.get_parameter('smc.epsilon').value)
         self.int_limit = float(self.get_parameter('smc.integral_limit').value)
         self.alpha = float(self.get_parameter('smc.deriv_filter_alpha').value)
+        self.pos_alpha = float(self.get_parameter('smc.pos_filter_alpha').value)
 
         self.obs_enabled = bool(self.get_parameter('obstacle_avoidance.enabled').value)
         self.obs_radius = float(self.get_parameter('obstacle_avoidance.detection_radius').value)
@@ -125,9 +127,15 @@ class SMCControllerNode(Node):
         )
 
     def odom_callback(self, msg: Odometry):
-        """Read EKF-filtered robot pose directly in the odom frame."""
-        self.x = msg.pose.pose.position.x
-        self.y = msg.pose.pose.position.y
+        """Read and lightly smooth EKF-filtered robot pose in the odom frame."""
+        raw_x = msg.pose.pose.position.x
+        raw_y = msg.pose.pose.position.y
+        if not self.odom_received:
+            self.x = raw_x
+            self.y = raw_y
+        else:
+            self.x = self.pos_alpha * self.x + (1.0 - self.pos_alpha) * raw_x
+            self.y = self.pos_alpha * self.y + (1.0 - self.pos_alpha) * raw_y
         self.psi = yaw_from_quaternion(msg.pose.pose.orientation)
         self.odom_received = True
 
