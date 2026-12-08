@@ -40,16 +40,16 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        self.declare_parameter('smc.a', 0.12)
+        self.declare_parameter('smc.a', 0.11)
         self.declare_parameter('smc.lambda_p', 1.0)
-        self.declare_parameter('smc.lambda_i', 0.9)
+        self.declare_parameter('smc.lambda_i', 0.5)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.16)
-        self.declare_parameter('smc.epsilon', 0.12)
-        self.declare_parameter('smc.integral_limit', 0.30)
+        self.declare_parameter('smc.k', 0.11)
+        self.declare_parameter('smc.epsilon', 0.16)
+        self.declare_parameter('smc.integral_limit', 0.25)
         self.declare_parameter('smc.anti_windup_radius', 0.25)
         self.declare_parameter('smc.deriv_filter_alpha', 0.80)
-        self.declare_parameter('smc.pos_filter_alpha', 0.20)
+        self.declare_parameter('smc.pos_filter_alpha', 0.25)
 
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
@@ -57,9 +57,11 @@ class SMCControllerNode(Node):
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
-        self.declare_parameter('limits.min_linear_vel', -0.06)
+        self.declare_parameter('limits.min_linear_vel', 0.015)
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 1.15)
+        self.declare_parameter('limits.max_linear_accel', 0.25)
+        self.declare_parameter('limits.max_angular_accel', 2.0)
 
         self.rate = float(self.get_parameter('control_rate').value)
         self.odom_topic = str(self.get_parameter('odom_topic').value)
@@ -95,6 +97,8 @@ class SMCControllerNode(Node):
         self.v_min = float(self.get_parameter('limits.min_linear_vel').value)
         self.v_max = float(self.get_parameter('limits.max_linear_vel').value)
         self.w_max = float(self.get_parameter('limits.max_angular_vel').value)
+        self.a_lin_max = float(self.get_parameter('limits.max_linear_accel').value)
+        self.a_ang_max = float(self.get_parameter('limits.max_angular_accel').value)
 
         self.total_duration = self.num_laps * self._compute_lap_duration()
 
@@ -116,6 +120,8 @@ class SMCControllerNode(Node):
         self.err_dot_filt = np.zeros(2)
         self.err_ddot_filt = np.zeros(2)
         self.err_int = np.zeros(2)
+        self.prev_v_cmd = 0.0
+        self.prev_w_cmd = 0.0
 
         self.first_odom_time = None
         self.initialized = False
@@ -220,6 +226,8 @@ class SMCControllerNode(Node):
 
         t = (now - self.start_time).nanoseconds * 1e-9
         if t >= self.total_duration:
+            self.prev_v_cmd = 0.0
+            self.prev_w_cmd = 0.0
             self.cmd_pub.publish(Twist())
             if not self.trajectory_completed:
                 self.trajectory_completed = True
@@ -243,6 +251,8 @@ class SMCControllerNode(Node):
             cmd = Twist()
             cmd.linear.x = float(self.obs_v)
             cmd.angular.z = float(self.obs_w)
+            self.prev_v_cmd = float(self.obs_v)
+            self.prev_w_cmd = float(self.obs_w)
             self.cmd_pub.publish(cmd)
             self.err_prev = err.copy()
         else:
@@ -275,11 +285,22 @@ class SMCControllerNode(Node):
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
             U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
 
-            # Smooth 2.0 s startup ramp + bounded linear/angular velocity
+            # Smooth 2.0 s startup ramp + forward creep floor + slew-rate limiter
             ramp = min(t / 2.0, 1.0)
+            target_v = float(np.clip(ramp * U[0], ramp * self.v_min, self.v_max))
+            target_w = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
+
+            dv_max = self.a_lin_max * dt
+            dw_max = self.a_ang_max * dt
+            v_cmd = float(np.clip(target_v, self.prev_v_cmd - dv_max, self.prev_v_cmd + dv_max))
+            w_cmd = float(np.clip(target_w, self.prev_w_cmd - dw_max, self.prev_w_cmd + dw_max))
+
+            self.prev_v_cmd = v_cmd
+            self.prev_w_cmd = w_cmd
+
             cmd = Twist()
-            cmd.linear.x = float(np.clip(ramp * U[0], self.v_min, self.v_max))
-            cmd.angular.z = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
+            cmd.linear.x = v_cmd
+            cmd.angular.z = w_cmd
             self.cmd_pub.publish(cmd)
 
         des_msg = PoseStamped()

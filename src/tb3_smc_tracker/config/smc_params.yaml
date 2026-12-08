@@ -16,16 +16,16 @@ smc_controller:
       num_laps: 1.0
 
     smc:
-      a: 0.12
+      a: 0.11
       lambda_p: 1.0
-      lambda_i: 0.9
+      lambda_i: 0.5
       lambda_d: 0.000001
-      k: 0.16
-      epsilon: 0.12
-      integral_limit: 0.30
+      k: 0.11
+      epsilon: 0.16
+      integral_limit: 0.25
       anti_windup_radius: 0.25
       deriv_filter_alpha: 0.80
-      pos_filter_alpha: 0.20
+      pos_filter_alpha: 0.25
 
     obstacle_avoidance:
       enabled: true
@@ -35,9 +35,11 @@ smc_controller:
       avoid_angular_vel: 0.5
 
     limits:
-      min_linear_vel: -0.06
+      min_linear_vel: 0.015
       max_linear_vel: 0.22
       max_angular_vel: 1.15
+      max_linear_accel: 0.25
+      max_angular_accel: 2.0
 
 trajectory_visualizer:
   ros__parameters:
