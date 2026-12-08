@@ -2,7 +2,7 @@ import math
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Path
+from nav_msgs.msg import Odometry, Path
 from gazebo_msgs.msg import ModelStates
 
 
@@ -50,7 +50,8 @@ class TrajectoryVisualizerNode(Node):
         self.gt_pub = self.create_publisher(Path, '/smc/ground_truth_path', 10)
 
         self.create_subscription(PoseStamped, '/smc/desired_pose', self.desired_cb, 10)
-        self.create_subscription(PoseStamped, '/smc/estimated_pose', self.estimated_cb, 10)
+        # Subscribe directly to EKF output (/odometry/filtered) so path works in debug mode too
+        self.create_subscription(Odometry, '/odometry/filtered', self.odom_filtered_cb, 10)
         self.create_subscription(ModelStates, '/gazebo/model_states', self.gazebo_cb, 10)
 
         self.create_timer(1.0 / self.rate, self.publish_paths)
@@ -68,8 +69,12 @@ class TrajectoryVisualizerNode(Node):
     def desired_cb(self, msg: PoseStamped):
         self._append_pose(self.desired_path, msg)
 
-    def estimated_cb(self, msg: PoseStamped):
-        self._append_pose(self.estimated_path, msg)
+    def odom_filtered_cb(self, msg: Odometry):
+        ps = PoseStamped()
+        ps.header = msg.header
+        ps.header.frame_id = self.map_frame
+        ps.pose = msg.pose.pose
+        self._append_pose(self.estimated_path, ps)
 
     def gazebo_cb(self, msg: ModelStates):
         idx = -1
@@ -81,7 +86,6 @@ class TrajectoryVisualizerNode(Node):
             return
 
         gz_pose = msg.pose[idx]
-        # Convert Gazebo world pose into map frame centered at spawn pose
         dx = gz_pose.position.x - self.spawn_x
         dy = gz_pose.position.y - self.spawn_y
         c = math.cos(-self.spawn_yaw)
