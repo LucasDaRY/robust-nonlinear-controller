@@ -25,7 +25,7 @@ class TrajectoryVisualizerNode(Node):
         self.declare_parameter('map_frame', 'map')
         self.declare_parameter('robot_model_name', 'burger')
         self.declare_parameter('gazebo_spawn_x', 0.0)
-        self.declare_parameter('gazebo_spawn_y', -0.10)
+        self.declare_parameter('gazebo_spawn_y', 0.0)
         self.declare_parameter('gazebo_spawn_yaw', 0.0)
 
         self.rate = self.get_parameter('publish_rate').value
@@ -81,7 +81,7 @@ class TrajectoryVisualizerNode(Node):
             return
 
         gz_pose = msg.pose[idx]
-        # Conversion du repère monde Gazebo vers le repère map (centré sur la pose de spawn)
+        # Convert Gazebo world pose into map frame centered at spawn pose
         dx = gz_pose.position.x - self.spawn_x
         dy = gz_pose.position.y - self.spawn_y
         c = math.cos(-self.spawn_yaw)

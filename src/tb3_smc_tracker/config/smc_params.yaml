@@ -1,3 +1,11 @@
+scan_filter:
+  ros__parameters:
+    input_topic: "/scan"
+    output_topic: "/scan_clean"
+    # Native TurtleBot3 Burger LDS-01/02 specifications (0.12 m to 3.5 m)
+    min_range: 0.12
+    max_range: 3.5
+
 smc_controller:
   ros__parameters:
     control_rate: 20.0
@@ -10,30 +18,34 @@ smc_controller:
       freq_mult_x: 2.0
       freq_mult_y: 1.0
       offset_y: -0.7
-      # Vitesse nominale 0.05 à 0.12 m/s (au-dessus du frottement sec moteur)
+      # Nominal velocity 0.05 to 0.12 m/s (above Dynamixel dry friction threshold)
       omega: 0.11
       initial_lateral_offset: 0.10
       align_to_robot_start: true
       num_laps: 1.0
 
     smc:
+      # Lookahead offset ahead of the wheel axle (m)
       a: 0.10
+      # Gains calibrated per Riera et al. (2024): lambda_p^2 > 4 * lambda_d * lambda_i
       lambda_p: 1.0
       lambda_i: 0.5
       lambda_d: 0.000001
+      # Smooth boundary layer to avoid chattering
       k: 0.09
       epsilon: 0.12
       integral_limit: 0.25
       deriv_filter_alpha: 0.7
 
+    # Obstacle avoidance strategy (Section 3.2 of Riera et al., 2024)
     obstacle_avoidance:
       enabled: true
-      # 0.15 m ignore les 4 colonnettes du Burger (~12 cm) ; 0.25 m détecte tout obstacle réel
-      detection_radius: 0.25
-      min_valid_range: 0.15
+      detection_radius: 0.22
+      min_valid_range: 0.12
       avoid_linear_vel: 0.05
       avoid_angular_vel: 0.5
 
+    # Physical velocity limits of TurtleBot3 Burger
     limits:
       max_linear_vel: 0.22
       max_angular_vel: 2.84

@@ -1,7 +1,7 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -15,21 +15,34 @@ def generate_launch_description():
     declare_params = DeclareLaunchArgument(
         'params_file',
         default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml'),
-        description='Chemin vers le fichier YAML des paramètres SMC'
+        description='Path to the SMC parameter YAML file'
     )
     declare_sim_time = DeclareLaunchArgument(
         'use_sim_time',
         default_value='false',
-        description='Utiliser l horloge simulée'
+        description='Use simulation clock'
     )
 
+    # 1. Sanitize /scan into /scan_clean (removes 0.0 / Inf / NaN rays for rf2o)
+    scan_filter_node = Node(
+        package='tb3_smc_tracker',
+        executable='scan_filter',
+        name='scan_filter',
+        output='screen',
+        parameters=[
+            smc_params,
+            {'use_sim_time': use_sim_time}
+        ]
+    )
+
+    # 2. 2D LiDAR Odometry (rf2o) at 5 Hz (matching TurtleBot3 LDS-01/02 scan rate)
     rf2o_node = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
         name='rf2o_laser_odometry',
         output='screen',
         parameters=[{
-            'laser_scan_topic': '/scan',
+            'laser_scan_topic': '/scan_clean',
             'odom_topic': '/odom_rf2o',
             'publish_tf': False,
             'base_frame_id': 'base_footprint',
@@ -40,6 +53,14 @@ def generate_launch_description():
         }]
     )
 
+    # Delay rf2o startup by 2.0 s so base_footprint -> base_scan TF is ready
+    # before rf2o calls setLaserPoseFromTf()
+    delayed_rf2o = TimerAction(
+        period=2.0,
+        actions=[rf2o_node]
+    )
+
+    # 3. Extended Kalman Filter (fuses differential rf2o dx/dy + wheel odom + IMU)
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -51,6 +72,7 @@ def generate_launch_description():
         ]
     )
 
+    # 4. Sliding Mode Controller
     smc_node = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
@@ -62,6 +84,7 @@ def generate_launch_description():
         ]
     )
 
+    # 5. Trajectory Visualizer
     viz_node = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -73,6 +96,7 @@ def generate_launch_description():
         ]
     )
 
+    # 6. RViz2
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -85,7 +109,8 @@ def generate_launch_description():
     return LaunchDescription([
         declare_params,
         declare_sim_time,
-        rf2o_node,
+        scan_filter_node,
+        delayed_rf2o,
         ekf_node,
         smc_node,
         viz_node,

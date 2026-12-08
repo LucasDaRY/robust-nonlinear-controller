@@ -20,10 +20,11 @@ setup(
     zip_safe=True,
     maintainer='Robotics Team',
     maintainer_email='dev@robotics.local',
-    description='Suivi de trajectoire robuste SMC avec rf2o et EKF pour TurtleBot3 Burger',
+    description='Robust SMC trajectory tracking with rf2o and EKF for TurtleBot3 Burger',
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
+            'scan_filter = tb3_smc_tracker.scan_filter:main',
             'smc_controller = tb3_smc_tracker.smc_controller:main',
             'trajectory_visualizer = tb3_smc_tracker.trajectory_visualizer:main',
         ],

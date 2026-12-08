@@ -25,7 +25,7 @@ class SMCControllerNode(Node):
     def __init__(self):
         super().__init__('smc_controller')
 
-        # Paramètres généraux et trajectoire
+        # General and trajectory parameters
         self.declare_parameter('control_rate', 20.0)
         self.declare_parameter('map_frame', 'map')
         self.declare_parameter('base_frame', 'base_footprint')
@@ -35,29 +35,29 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.freq_mult_x', 2.0)
         self.declare_parameter('trajectory.freq_mult_y', 1.0)
         self.declare_parameter('trajectory.offset_y', -0.7)
-        self.declare_parameter('trajectory.omega', 0.07)
+        self.declare_parameter('trajectory.omega', 0.11)
         self.declare_parameter('trajectory.initial_lateral_offset', 0.10)
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        # Paramètres SMC (Riera et al., 2024)
+        # SMC parameters (Riera et al., 2024)
         self.declare_parameter('smc.a', 0.10)
         self.declare_parameter('smc.lambda_p', 1.0)
         self.declare_parameter('smc.lambda_i', 0.5)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.08)
+        self.declare_parameter('smc.k', 0.09)
         self.declare_parameter('smc.epsilon', 0.12)
         self.declare_parameter('smc.integral_limit', 0.25)
         self.declare_parameter('smc.deriv_filter_alpha', 0.7)
 
-        # Paramètres d'évitement d'obstacles (Section 3.2)
+        # Obstacle avoidance parameters (Section 3.2)
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.22)
         self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
-        # Limites physiques TurtleBot3 Burger
+        # Physical limits of TurtleBot3 Burger
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 2.84)
 
@@ -99,7 +99,7 @@ class SMCControllerNode(Node):
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        # Souscription au LiDAR en Best Effort pour l'évitement d'obstacles
+        # Subscribe to /scan with Best Effort QoS for obstacle detection
         self.obstacle_detected = False
         self.create_subscription(LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data)
 
@@ -124,26 +124,28 @@ class SMCControllerNode(Node):
 
         self.timer = self.create_timer(1.0 / self.rate, self.control_loop)
         self.get_logger().info(
-            f'Contrôleur SMC prêt (durée 1 tour : {self.total_duration:.1f} s). '
-            'En attente de map -> base_footprint...'
+            f'SMC controller ready (lap duration: {self.total_duration:.1f} s). '
+            'Waiting for map -> base_footprint transform...'
         )
 
     def scan_callback(self, msg: LaserScan):
-        """Détecte les obstacles dans le secteur avant 180° (cos(angle) >= 0)."""
+        """Detects obstacles inside the front 180-degree sector (require at least 3 beams)."""
         if not self.obs_enabled:
             self.obstacle_detected = False
             return
 
         angle = msg.angle_min
-        detected = False
+        hits = 0
         for r in msg.ranges:
             if math.isfinite(r) and self.obs_min_range <= r < self.obs_radius:
                 if math.cos(angle) >= 0.0:
-                    detected = True
-                    break
+                    hits += 1
+                    if hits >= 3:
+                        self.obstacle_detected = True
+                        return
             angle += msg.angle_increment
 
-        self.obstacle_detected = detected
+        self.obstacle_detected = False
 
     def _compute_lap_duration(self) -> float:
         fx = Fraction(str(self.kx)).limit_denominator(100)
@@ -214,7 +216,7 @@ class SMCControllerNode(Node):
             self.last_time = now
             self.initialized = True
             self.get_logger().info(
-                f'Départ aligné parallèlement à {self.lat_offset*100:.1f} cm.'
+                f'Trajectory aligned parallel at {self.lat_offset * 100:.1f} cm offset.'
             )
             return
 
@@ -224,7 +226,7 @@ class SMCControllerNode(Node):
             self.cmd_pub.publish(Twist())
             if not self.trajectory_completed:
                 self.trajectory_completed = True
-                self.get_logger().info(f'Tour terminé en {t:.1f} s. Arrêt du robot.')
+                self.get_logger().info(f'Lap completed in {t:.1f} s. Stopping robot.')
             return
 
         dt = (now - self.last_time).nanoseconds * 1e-9
@@ -244,7 +246,7 @@ class SMCControllerNode(Node):
         if self.err_prev is None:
             self.err_prev = err.copy()
 
-        # Évitement d'obstacle prioritaire (Section 3.2 de l'article)
+        # Priority obstacle avoidance maneuver (Section 3.2)
         if self.obstacle_detected:
             cmd = Twist()
             cmd.linear.x = float(self.obs_v)
@@ -252,7 +254,7 @@ class SMCControllerNode(Node):
             self.cmd_pub.publish(cmd)
             self.err_prev = err.copy()
         else:
-            # Intégration conditionnelle (anti-windup lors du ralliement initial > 8 cm)
+            # Conditional integration (anti-windup during initial convergence > 8 cm)
             if err_norm < 0.08:
                 self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
             else:
@@ -286,7 +288,7 @@ class SMCControllerNode(Node):
             cmd.angular.z = float(np.clip(U[1], -self.w_max, self.w_max))
             self.cmd_pub.publish(cmd)
 
-        # Publication pour visualisation RViz
+        # Publish poses and error metrics for RViz visualization
         stamp = now.to_msg()
 
         des_msg = PoseStamped()

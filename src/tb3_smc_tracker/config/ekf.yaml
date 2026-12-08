@@ -9,34 +9,35 @@ ekf_filter_node:
     publish_tf: true
     publish_acceleration: false
 
-    # L'EKF publie uniquement map -> odom (odom -> base_footprint reste géré par le robot/Gazebo)
+    # EKF publishes map -> odom only; odom -> base_footprint is published by TurtleBot3 / Gazebo
     map_frame: map
     odom_frame: odom
     base_link_frame: base_footprint
     world_frame: map
 
-    # Capteur 1 : Odométrie native du robot (/odom) en différentiel + vitesses (30 Hz fluide)
-    odom0: /odom
+    # Sensor 1: rf2o LiDAR odometry (/odom_rf2o) in differential mode for linear displacement (dx, dy)
+    # Yaw is omitted here to prevent 180-degree heading flips in symmetric environments
+    odom0: /odom_rf2o
     odom0_config: [true,  true,  false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
+    odom0_differential: true
+    odom0_relative: false
+    odom0_pose_rejection_threshold: 2.0
+
+    # Sensor 2: Native robot wheel odometry (/odom) for differential yaw and smooth 30 Hz velocities
+    odom1: /odom
+    odom1_config: [false, false, false,
                    false, false, true,
                    true,  false, false,
                    false, false, true,
                    false, false, false]
-    odom0_differential: true
-    odom0_relative: false
-
-    # Capteur 2 : Odométrie LiDAR rf2o (/odom_rf2o) - correction du glissement linéaire (x, y) uniquement
-    odom1: /odom_rf2o
-    odom1_config: [true,  true,  false,
-                   false, false, false,
-                   false, false, false,
-                   false, false, false,
-                   false, false, false]
     odom1_differential: true
     odom1_relative: false
-    odom1_pose_rejection_threshold: 1.5
 
-    # Capteur 3 : Gyroscope IMU (/imu) - vitesse angulaire vyaw à 30 Hz
+    # Sensor 3: Onboard IMU gyroscope (/imu) for drift-free angular rate vyaw
     imu0: /imu
     imu0_config: [false, false, false,
                   false, false, false,
@@ -54,12 +55,12 @@ ekf_filter_node:
       0.0,   0.0,   0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.03, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.05, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
-      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.05, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.08, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
+      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.08, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.04, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,  0.0,
-      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.02, 0.0,  0.0,  0.0,
+      0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,  0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01, 0.0,
       0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.01

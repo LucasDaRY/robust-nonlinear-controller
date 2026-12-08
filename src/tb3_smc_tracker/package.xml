@@ -3,7 +3,7 @@
 <package format="3">
   <name>tb3_smc_tracker</name>
   <version>1.0.0</version>
-  <description>Suivi de trajectoire robuste par commande par modes glissants (SMC) et fusion rf2o/EKF sur TurtleBot3 Burger (ROS2 Humble).</description>
+  <description>Robust Sliding Mode Control (SMC) trajectory tracker with rf2o LiDAR odometry and EKF fusion for TurtleBot3 Burger (ROS2 Humble).</description>
   <maintainer email="dev@robotics.local">Robotics Team</maintainer>
   <license>Apache-2.0</license>
 

@@ -23,9 +23,10 @@ def generate_launch_description():
     declare_params = DeclareLaunchArgument(
         'params_file',
         default_value=os.path.join(pkg_share, 'config', 'smc_params.yaml'),
-        description='Chemin vers le fichier YAML des paramètres SMC'
+        description='Path to the SMC parameter YAML file'
     )
 
+    # 1. Gazebo server and client
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_share, 'launch', 'gazebo.launch.py')
@@ -33,6 +34,7 @@ def generate_launch_description():
         launch_arguments={'world': world_file}.items()
     )
 
+    # 2. Robot State Publisher (publishes static TF tree including base_scan)
     rsp_node = Node(
         package='robot_state_publisher',
         executable='robot_state_publisher',
@@ -44,6 +46,7 @@ def generate_launch_description():
         }]
     )
 
+    # 3. Spawn TurtleBot3 Burger at (0, 0, 0), parallel to the offset trajectory
     spawn_entity_node = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -59,18 +62,32 @@ def generate_launch_description():
         output='screen'
     )
 
+    # Wait 4.0 s for gzserver under WSL to initialize /spawn_entity
     delayed_spawn = TimerAction(
         period=4.0,
         actions=[spawn_entity_node]
     )
 
+    # 4. Sanitize /scan into /scan_clean (clamps Inf rays to 3.49 m)
+    scan_filter_node = Node(
+        package='tb3_smc_tracker',
+        executable='scan_filter',
+        name='scan_filter',
+        output='screen',
+        parameters=[
+            smc_params,
+            {'use_sim_time': True}
+        ]
+    )
+
+    # 5. 2D LiDAR Odometry (rf2o) at 5 Hz
     rf2o_node = Node(
         package='rf2o_laser_odometry',
         executable='rf2o_laser_odometry_node',
         name='rf2o_laser_odometry',
         output='screen',
         parameters=[{
-            'laser_scan_topic': '/scan',
+            'laser_scan_topic': '/scan_clean',
             'odom_topic': '/odom_rf2o',
             'publish_tf': False,
             'base_frame_id': 'base_footprint',
@@ -81,6 +98,13 @@ def generate_launch_description():
         }]
     )
 
+    # Start rf2o after robot spawn (6.0 s) so base_footprint -> base_scan TF exists
+    delayed_rf2o = TimerAction(
+        period=6.0,
+        actions=[rf2o_node]
+    )
+
+    # 6. Extended Kalman Filter
     ekf_node = Node(
         package='robot_localization',
         executable='ekf_node',
@@ -92,6 +116,7 @@ def generate_launch_description():
         ]
     )
 
+    # 7. Sliding Mode Controller
     smc_node = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
@@ -103,6 +128,7 @@ def generate_launch_description():
         ]
     )
 
+    # 8. Trajectory Visualizer
     viz_node = Node(
         package='tb3_smc_tracker',
         executable='trajectory_visualizer',
@@ -114,6 +140,7 @@ def generate_launch_description():
         ]
     )
 
+    # 9. RViz2
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -128,7 +155,8 @@ def generate_launch_description():
         gazebo_launch,
         rsp_node,
         delayed_spawn,
-        rf2o_node,
+        scan_filter_node,
+        delayed_rf2o,
         ekf_node,
         smc_node,
         viz_node,
