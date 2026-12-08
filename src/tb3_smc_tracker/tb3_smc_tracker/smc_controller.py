@@ -36,7 +36,7 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.freq_mult_y', 1.0)
         self.declare_parameter('trajectory.offset_y', -0.7)
         self.declare_parameter('trajectory.omega', 0.11)
-        self.declare_parameter('trajectory.initial_lateral_offset', 0.10)
+        self.declare_parameter('trajectory.initial_lateral_offset', 0.0)
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
@@ -56,7 +56,7 @@ class SMCControllerNode(Node):
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
         self.declare_parameter('limits.max_linear_vel', 0.22)
-        self.declare_parameter('limits.max_angular_vel', 2.84)
+        self.declare_parameter('limits.max_angular_vel', 0.75)
 
         self.rate = float(self.get_parameter('control_rate').value)
         self.odom_topic = str(self.get_parameter('odom_topic').value)
@@ -111,6 +111,7 @@ class SMCControllerNode(Node):
         self.err_ddot_filt = np.zeros(2)
         self.err_int = np.zeros(2)
 
+        self.first_odom_time = None
         self.initialized = False
         self.trajectory_completed = False
         self.start_time = None
@@ -190,7 +191,14 @@ class SMCControllerNode(Node):
         x, y, psi = self.x, self.y, self.psi
         now = self.get_clock().now()
 
+        if self.first_odom_time is None:
+            self.first_odom_time = now
+            self.get_logger().info('Waiting 2.0 s for rf2o + EKF pose stabilization...')
+            return
+
         if not self.initialized:
+            if (now - self.first_odom_time).nanoseconds * 1e-9 < 2.0:
+                return
             self._setup_trajectory_alignment(x, y, psi)
             self.start_time = now
             self.last_time = now
@@ -255,10 +263,11 @@ class SMCControllerNode(Node):
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
             U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
 
-            # Forward-only velocity clamp [0.0, v_max] prevents reverse-equilibrium flips in tight turns
+            # Smooth 2.0 s startup ramp + forward-only velocity clamp [0.0, v_max]
+            ramp = min(t / 2.0, 1.0)
             cmd = Twist()
-            cmd.linear.x = float(np.clip(U[0], 0.0, self.v_max))
-            cmd.angular.z = float(np.clip(U[1], -self.w_max, self.w_max))
+            cmd.linear.x = float(np.clip(ramp * U[0], 0.0, self.v_max))
+            cmd.angular.z = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
             self.cmd_pub.publish(cmd)
 
         des_msg = PoseStamped()

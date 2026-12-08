@@ -11,7 +11,7 @@ smc_controller:
       freq_mult_y: 1.0
       offset_y: -0.7
       omega: 0.11
-      initial_lateral_offset: 0.10
+      initial_lateral_offset: 0.0
       align_to_robot_start: true
       num_laps: 1.0
 
@@ -34,7 +34,7 @@ smc_controller:
 
     limits:
       max_linear_vel: 0.22
-      max_angular_vel: 2.84
+      max_angular_vel: 0.75
 
 trajectory_visualizer:
   ros__parameters:
