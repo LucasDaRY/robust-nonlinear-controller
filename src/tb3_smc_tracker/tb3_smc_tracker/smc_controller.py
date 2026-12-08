@@ -22,10 +22,11 @@ def quaternion_from_yaw(yaw: float):
 
 
 class SMCControllerNode(Node):
+    """Non-linear Sliding Mode Controller for TurtleBot3 Burger trajectory tracking."""
+
     def __init__(self):
         super().__init__('smc_controller')
 
-        # General and trajectory parameters
         self.declare_parameter('control_rate', 20.0)
         self.declare_parameter('map_frame', 'map')
         self.declare_parameter('base_frame', 'base_footprint')
@@ -40,7 +41,6 @@ class SMCControllerNode(Node):
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
-        # SMC parameters (Riera et al., 2024)
         self.declare_parameter('smc.a', 0.10)
         self.declare_parameter('smc.lambda_p', 1.0)
         self.declare_parameter('smc.lambda_i', 0.5)
@@ -50,14 +50,12 @@ class SMCControllerNode(Node):
         self.declare_parameter('smc.integral_limit', 0.25)
         self.declare_parameter('smc.deriv_filter_alpha', 0.7)
 
-        # Obstacle avoidance parameters (Section 3.2)
         self.declare_parameter('obstacle_avoidance.enabled', True)
         self.declare_parameter('obstacle_avoidance.detection_radius', 0.22)
         self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
         self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
         self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
 
-        # Physical limits of TurtleBot3 Burger
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 2.84)
 
@@ -93,19 +91,16 @@ class SMCControllerNode(Node):
         self.v_max = self.get_parameter('limits.max_linear_vel').value
         self.w_max = self.get_parameter('limits.max_angular_vel').value
 
-        self.lap_duration = self._compute_lap_duration()
-        self.total_duration = self.num_laps * self.lap_duration
+        self.total_duration = self.num_laps * self._compute_lap_duration()
 
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        # Subscribe to /scan with Best Effort QoS for obstacle detection
         self.obstacle_detected = False
         self.create_subscription(LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.desired_pose_pub = self.create_publisher(PoseStamped, '/smc/desired_pose', 10)
-        self.estimated_pose_pub = self.create_publisher(PoseStamped, '/smc/estimated_pose', 10)
         self.error_pub = self.create_publisher(Float64MultiArray, '/smc/tracking_error', 10)
 
         self.err_prev = None
@@ -118,18 +113,14 @@ class SMCControllerNode(Node):
         self.trajectory_completed = False
         self.start_time = None
         self.last_time = None
-
         self.traj_origin = np.zeros(2)
         self.traj_rot = np.eye(2)
 
-        self.timer = self.create_timer(1.0 / self.rate, self.control_loop)
-        self.get_logger().info(
-            f'SMC controller ready (lap duration: {self.total_duration:.1f} s). '
-            'Waiting for map -> base_footprint transform...'
-        )
+        self.create_timer(1.0 / self.rate, self.control_loop)
+        self.get_logger().info(f'SMC controller started (duration: {self.total_duration:.1f} s).')
 
     def scan_callback(self, msg: LaserScan):
-        """Detects obstacles inside the front 180-degree sector (require at least 3 beams)."""
+        """Detect obstacles in the front 180-degree sector (require at least 3 valid rays)."""
         if not self.obs_enabled:
             self.obstacle_detected = False
             return
@@ -156,13 +147,10 @@ class SMCControllerNode(Node):
     def _raw_trajectory(self, t: float):
         wx = self.kx * self.omega
         wy = self.ky * self.omega
-
         x = self.amp_x * math.sin(wx * t)
         y = self.amp_y * math.cos(wy * t) + self.offset_y
-
         xd = self.amp_x * wx * math.cos(wx * t)
         yd = -self.amp_y * wy * math.sin(wy * t)
-
         return np.array([x, y]), np.array([xd, yd])
 
     def _setup_trajectory_alignment(self, robot_x: float, robot_y: float, robot_psi: float):
@@ -173,7 +161,6 @@ class SMCControllerNode(Node):
             d_psi = robot_psi - psi_traj0
             c, s = math.cos(d_psi), math.sin(d_psi)
             self.traj_rot = np.array([[c, -s], [s, c]])
-
             normal_vec = np.array([math.sin(robot_psi), -math.cos(robot_psi)])
             desired_start = np.array([robot_x, robot_y]) + self.lat_offset * normal_vec
             self.traj_origin = desired_start - (self.traj_rot @ p0)
@@ -183,9 +170,7 @@ class SMCControllerNode(Node):
 
     def get_desired_state(self, t: float):
         p_raw, v_raw = self._raw_trajectory(t)
-        hd = self.traj_origin + (self.traj_rot @ p_raw)
-        hd_dot = self.traj_rot @ v_raw
-        return hd, hd_dot
+        return self.traj_origin + (self.traj_rot @ p_raw), self.traj_rot @ v_raw
 
     def lookup_robot_pose(self):
         try:
@@ -215,13 +200,10 @@ class SMCControllerNode(Node):
             self.start_time = now
             self.last_time = now
             self.initialized = True
-            self.get_logger().info(
-                f'Trajectory aligned parallel at {self.lat_offset * 100:.1f} cm offset.'
-            )
+            self.get_logger().info('Trajectory aligned. Tracking started.')
             return
 
         t = (now - self.start_time).nanoseconds * 1e-9
-
         if t >= self.total_duration:
             self.cmd_pub.publish(Twist())
             if not self.trajectory_completed:
@@ -234,19 +216,14 @@ class SMCControllerNode(Node):
             return
         self.last_time = now
 
-        self.hd, hd_dot = self.get_desired_state(t)
-        self.h = np.array([
-            x + self.a * math.cos(psi),
-            y + self.a * math.sin(psi)
-        ])
-
-        err = self.hd - self.h
+        hd, hd_dot = self.get_desired_state(t)
+        h = np.array([x + self.a * math.cos(psi), y + self.a * math.sin(psi)])
+        err = hd - h
         err_norm = float(np.linalg.norm(err))
 
         if self.err_prev is None:
             self.err_prev = err.copy()
 
-        # Priority obstacle avoidance maneuver (Section 3.2)
         if self.obstacle_detected:
             cmd = Twist()
             cmd.linear.x = float(self.obs_v)
@@ -254,7 +231,6 @@ class SMCControllerNode(Node):
             self.cmd_pub.publish(cmd)
             self.err_prev = err.copy()
         else:
-            # Conditional integration (anti-windup during initial convergence > 8 cm)
             if err_norm < 0.08:
                 self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
             else:
@@ -279,42 +255,25 @@ class SMCControllerNode(Node):
             ])
 
             term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
-            ua = J_inv @ term_ua
-            ud = J_inv @ (self.k * np.tanh(s / self.epsilon))
-            U = ua + ud
+            U = J_inv @ term_ua + J_inv @ (self.k * np.tanh(s / self.epsilon))
 
+            # Clamp linear velocity to [0.0, v_max] to prevent reverse-equilibrium flips in tight turns
             cmd = Twist()
-            cmd.linear.x = float(np.clip(U[0], -self.v_max, self.v_max))
+            cmd.linear.x = float(np.clip(U[0], 0.0, self.v_max))
             cmd.angular.z = float(np.clip(U[1], -self.w_max, self.w_max))
             self.cmd_pub.publish(cmd)
 
-        # Publish poses and error metrics for RViz visualization
-        stamp = now.to_msg()
-
         des_msg = PoseStamped()
-        des_msg.header.stamp = stamp
+        des_msg.header.stamp = now.to_msg()
         des_msg.header.frame_id = self.map_frame
-        des_msg.pose.position.x = float(self.hd[0])
-        des_msg.pose.position.y = float(self.hd[1])
-        des_heading = math.atan2(hd_dot[1], hd_dot[0])
-        qx, qy, qz, qw = quaternion_from_yaw(des_heading)
+        des_msg.pose.position.x = float(hd[0])
+        des_msg.pose.position.y = float(hd[1])
+        qx, qy, qz, qw = quaternion_from_yaw(math.atan2(hd_dot[1], hd_dot[0]))
         des_msg.pose.orientation.x = qx
         des_msg.pose.orientation.y = qy
         des_msg.pose.orientation.z = qz
         des_msg.pose.orientation.w = qw
         self.desired_pose_pub.publish(des_msg)
-
-        est_msg = PoseStamped()
-        est_msg.header.stamp = stamp
-        est_msg.header.frame_id = self.map_frame
-        est_msg.pose.position.x = float(x)
-        est_msg.pose.position.y = float(y)
-        qx, qy, qz, qw = quaternion_from_yaw(psi)
-        est_msg.pose.orientation.x = qx
-        est_msg.pose.orientation.y = qy
-        est_msg.pose.orientation.z = qz
-        est_msg.pose.orientation.w = qw
-        self.estimated_pose_pub.publish(est_msg)
 
         err_msg = Float64MultiArray()
         err_msg.data = [float(err[0]), float(err[1]), err_norm]

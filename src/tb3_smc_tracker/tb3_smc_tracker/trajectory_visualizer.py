@@ -17,6 +17,8 @@ def quaternion_from_yaw(yaw: float):
 
 
 class TrajectoryVisualizerNode(Node):
+    """Publishes desired, EKF-estimated, and Gazebo ground-truth paths for RViz2."""
+
     def __init__(self):
         super().__init__('trajectory_visualizer')
 
@@ -50,7 +52,6 @@ class TrajectoryVisualizerNode(Node):
         self.gt_pub = self.create_publisher(Path, '/smc/ground_truth_path', 10)
 
         self.create_subscription(PoseStamped, '/smc/desired_pose', self.desired_cb, 10)
-        # Subscribe directly to EKF output (/odometry/filtered) so path works in debug mode too
         self.create_subscription(Odometry, '/odometry/filtered', self.odom_filtered_cb, 10)
         self.create_subscription(ModelStates, '/gazebo/model_states', self.gazebo_cb, 10)
 
@@ -91,16 +92,12 @@ class TrajectoryVisualizerNode(Node):
         c = math.cos(-self.spawn_yaw)
         s = math.sin(-self.spawn_yaw)
 
-        map_x = c * dx - s * dy
-        map_y = s * dx + c * dy
-        map_yaw = yaw_from_quaternion(gz_pose.orientation) - self.spawn_yaw
-
         ps = PoseStamped()
         ps.header.stamp = self.get_clock().now().to_msg()
         ps.header.frame_id = self.map_frame
-        ps.pose.position.x = map_x
-        ps.pose.position.y = map_y
-        qx, qy, qz, qw = quaternion_from_yaw(map_yaw)
+        ps.pose.position.x = c * dx - s * dy
+        ps.pose.position.y = s * dx + c * dy
+        qx, qy, qz, qw = quaternion_from_yaw(yaw_from_quaternion(gz_pose.orientation) - self.spawn_yaw)
         ps.pose.orientation.x = qx
         ps.pose.orientation.y = qy
         ps.pose.orientation.z = qz
