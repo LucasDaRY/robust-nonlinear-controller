@@ -13,7 +13,7 @@ recovery_supervisor:
     robot_pose_topic: "/robot_pose"
     reset_service: "/reset_trajectory"
     detection_mode: "mola"
-    pose_source: "mola_pose"
+    pose_source: "tf"
     resume_mode: "nearest"
     mola_pose_topic: "/lidar_odometry/pose"
     pose_quality_topic: "/lidar_odometry/pose_quality"
