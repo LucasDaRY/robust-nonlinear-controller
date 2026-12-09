@@ -163,7 +163,7 @@ class SMCControllerNode(Node):
         hits = 0
         for r in msg.ranges:
             if math.isfinite(r) and self.obs_min_range <= r < self.obs_radius:
-                if math.cos(angle) >= 0.0:
+                if math.cos(angle) >= 0.55:
                     hits += 1
                     if hits >= 3:
                         self.obstacle_detected = True
@@ -263,7 +263,7 @@ class SMCControllerNode(Node):
             if err_norm < self.aw_radius:
                 self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
             else:
-                self.err_int *= 0.85
+                pass
 
             raw_err_dot = (err - self.err_prev) / dt
             self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot

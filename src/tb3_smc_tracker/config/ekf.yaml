@@ -21,7 +21,7 @@ ekf_filter_node:
     odom0_queue_size: 10
     odom0_differential: false
     odom0_relative: false
-    odom0_pose_rejection_threshold: 15.0
+    odom0_pose_rejection_threshold: 3.0
 
     # 2. IMU (/imu) - Gyroscope & Orientation
     imu0: /imu

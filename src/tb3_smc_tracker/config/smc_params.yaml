@@ -20,24 +20,24 @@ smc_controller:
       lambda_p: 1.0
       lambda_i: 0.55
       lambda_d: 0.000001
-      k: 0.12
+      k: 0.18
       k_adapt: 8.0
-      k_max_mult: 2.5
+      k_max_mult: 3.0
       epsilon: 0.14
-      integral_limit: 0.18
+      integral_limit: 0.25
       anti_windup_radius: 0.09
       deriv_filter_alpha: 0.80
       pos_filter_alpha: 0.0
 
     obstacle_avoidance:
       enabled: true
-      detection_radius: 0.20
+      detection_radius: 0.32
       min_valid_range: 0.12
-      avoid_linear_vel: 0.05
-      avoid_angular_vel: 0.5
+      avoid_linear_vel: 0.015
+      avoid_angular_vel: 0.75
 
     limits:
-      min_linear_vel: 0.015
+      min_linear_vel: -0.08
       max_linear_vel: 0.22
       max_angular_vel: 0.95
       max_linear_accel: 0.45
