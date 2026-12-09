@@ -119,7 +119,7 @@ ros2 launch tb3_smc_tracker real_robot.launch.py
 
 * **LiDAR Environment:** Operate near fixed geometric features (walls, boxes, table legs) so `rf2o` scan-matching has reliable constraints.
 
-* **Applying Disturbances:** Push the robot by its **top plate** (above the horizontal LiDAR scan plane) or with a ruler so you never occlude the laser beams during a push.
+* **Applying Disturbances:** Push the robot by its **bottom plate** (under the horizontal LiDAR scan plane) so you never occlude the laser beams during a push.
 
 * **Pre-Run RViz2 Check:** Before starting tracking, push the robot by hand (\~50 cm) and verify that the blue `EKF_Odometry` arrow moves in the exact same physical direction.
 
