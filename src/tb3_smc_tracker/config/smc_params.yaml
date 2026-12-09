@@ -11,7 +11,7 @@ smc_controller:
       freq_mult_y: 1.0
       offset_y: -0.7
       omega: 0.11
-      initial_lateral_offset: 0.0
+      initial_lateral_offset: 0.2
       align_to_robot_start: true
       num_laps: 1.0
 
