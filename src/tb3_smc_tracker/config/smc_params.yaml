@@ -4,6 +4,7 @@ smc_controller:
     odom_topic: "/odometry/filtered"
     frame_id: "odom"
 
+    # Figure-8 reference trajectory parameters
     trajectory:
       amp_x: 0.5
       amp_y: 0.5
@@ -15,6 +16,7 @@ smc_controller:
       align_to_robot_start: true
       num_laps: 1.0
 
+    # Sliding Mode Controller (SMC) parameters
     smc:
       a: 0.12
       lambda_p: 1.0
@@ -29,13 +31,19 @@ smc_controller:
       deriv_filter_alpha: 0.80
       pos_filter_alpha: 0.0
 
-    obstacle_avoidance:
-      enabled: true
-      detection_radius: 0.32
-      min_valid_range: 0.12
-      avoid_linear_vel: 0.015
-      avoid_angular_vel: 0.75
+    # Modeled external disturbance (enabled in gazebo_sim.launch.py only)
+    sim_disturbance:
+      enabled: false
+      start_time_1: 15.0
+      duration_1: 2.5
+      linear_vel_1: -0.14
+      angular_vel_1: 0.55
+      start_time_2: 35.0
+      duration_2: 2.5
+      linear_vel_2: 0.10
+      angular_vel_2: -0.60
 
+    # Velocity and acceleration limits
     limits:
       min_linear_vel: -0.08
       max_linear_vel: 0.22

@@ -12,6 +12,7 @@ df = pd.read_csv(csv_path)
 data = {col: df[col].to_numpy() for col in df.columns}
 t = data['t']
 has_gt = df['x_gt'].notna().any()
+has_obs = 'obstacle_active' in data and np.any(data['obstacle_active'] > 0.5)
 
 # Création de la figure en ratio 16:9 (16x9 pouces * 240 DPI = 3840x2160 UHD)
 fig, axes = plt.subplots(3, 2, figsize=(16, 9))
@@ -22,10 +23,20 @@ ax = axes[0, 0]
 ax.plot(data['xd'], data['yd'], 'g--', linewidth=2, label='Desired trajectory $h_d$')
 ax.plot(data['x_est'], data['y_est'], 'b-', linewidth=1.8, label='EKF state $(x, y)$')
 ax.plot(data['hx'], data['hy'], 'c:', linewidth=1.5, label='Controlled output $h$')
-if df['x_wheel'].notna().any():
-    ax.plot(data['x_wheel'], data['y_wheel'], color='orange', alpha=0.7, linewidth=1.2, label='Wheel odom (/odom)')
+
+valid_wheel = np.flatnonzero(np.isfinite(data['x_wheel']) & np.isfinite(data['y_wheel']))
+if len(valid_wheel) > 0:
+    i0 = valid_wheel[0]
+    dx_w = data['x_wheel'] - data['x_wheel'][i0]
+    dy_w = data['y_wheel'] - data['y_wheel'][i0]
+    dpsi0 = data['psi_est'][i0] - data['psi_wheel'][i0]
+    xw_aligned = data['x_est'][i0] + np.cos(dpsi0) * dx_w - np.sin(dpsi0) * dy_w
+    yw_aligned = data['y_est'][i0] + np.sin(dpsi0) * dx_w + np.cos(dpsi0) * dy_w
+    ax.plot(xw_aligned, yw_aligned, color='orange', alpha=0.75, linewidth=1.2, label='Wheel odom (/odom, aligned)')
+
 if has_gt:
     ax.plot(data['x_gt'], data['y_gt'], 'r-.', linewidth=1.3, label='Gazebo Ground Truth')
+
 ax.set_xlabel('X [m]')
 ax.set_ylabel('Y [m]')
 ax.set_title('1. Planar Trajectory (X vs Y)')
@@ -42,8 +53,6 @@ ax.plot(t, data['hy'], 'c-', label='$h_y(t)$')
 ax.set_xlabel('Time [s]')
 ax.set_ylabel('Position [m]')
 ax.set_title('2. Controlled Outputs $h(t)$ vs Trajectory $h_d(t)$')
-ax.grid(True, alpha=0.3)
-ax.legend(fontsize=8)
 
 # 3. Tracking Errors & Sliding Surface
 ax = axes[1, 0]
@@ -55,8 +64,6 @@ ax.plot(t, data['sy'], '--', alpha=0.7, label='Sliding surface $s_y$')
 ax.set_xlabel('Time [s]')
 ax.set_ylabel('Error [m]')
 ax.set_title('3. Tracking Errors & Sliding Surface')
-ax.grid(True, alpha=0.3)
-ax.legend(fontsize=8)
 
 # 4. Linear Velocity Input (ua, ud, cmd)
 ax = axes[1, 1]
@@ -66,8 +73,6 @@ ax.plot(t, data['v_cmd'], 'b-', linewidth=1.8, label='Command $v_{cmd}$ [m/s]')
 ax.set_xlabel('Time [s]')
 ax.set_ylabel('Linear velocity [m/s]')
 ax.set_title('4. Control Input: Linear Velocity $v$')
-ax.grid(True, alpha=0.3)
-ax.legend(fontsize=8)
 
 # 5. Angular Velocity Input (ua, ud, cmd)
 ax = axes[2, 0]
@@ -77,8 +82,6 @@ ax.plot(t, data['w_cmd'], 'r-', linewidth=1.8, label='Command $\\omega_{cmd}$ [r
 ax.set_xlabel('Time [s]')
 ax.set_ylabel('Angular velocity [rad/s]')
 ax.set_title('5. Control Input: Angular Velocity $\\omega$')
-ax.grid(True, alpha=0.3)
-ax.legend(fontsize=8)
 
 # 6. Disturbances & Wheel Slip
 ax = axes[2, 1]
@@ -90,10 +93,20 @@ if df['wheel_slip_norm'].notna().any():
 ax.set_xlabel('Time [s]')
 ax.set_ylabel('Magnitude [m/s or m]')
 ax.set_title('6. Estimated Disturbances & Slip')
-ax.grid(True, alpha=0.3)
-ax.legend(fontsize=8)
 
-plt.tight_layout()
+# Surlignage des phases d'évitement d'obstacle + grille/légende sur les graphiques temporels
+for idx, time_ax in enumerate([axes[0, 1], axes[1, 0], axes[1, 1], axes[2, 0], axes[2, 1]]):
+    if has_obs:
+        obs_mask = data['obstacle_active'] > 0.5
+        time_ax.fill_between(
+            t, 0, 1, where=obs_mask, color='gray', alpha=0.18,
+            transform=time_ax.get_xaxis_transform(),
+            label='Obstacle override' if idx == 0 else None
+        )
+    time_ax.grid(True, alpha=0.3)
+    time_ax.legend(fontsize=8)
+
+plt.tight_layout(rect=[0, 0, 1, 0.96])
 out_png = csv_path.replace('.csv', '.png')
 plt.savefig(out_png, dpi=240, bbox_inches='tight')
 print(f'Saved UHD figure to {out_png}')

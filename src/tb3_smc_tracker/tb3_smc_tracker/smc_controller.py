@@ -7,10 +7,8 @@ import shutil
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Twist, PoseStamped
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float64MultiArray
 from gazebo_msgs.msg import ModelStates
 
@@ -26,51 +24,61 @@ def quaternion_from_yaw(yaw: float):
 
 
 class SMCControllerNode(Node):
-    """Non-linear Sliding Mode Controller (Riera et al., Eng. Proc. 2024) with full CSV logging."""
+    """Non-linear Sliding Mode Controller (Riera et al., Eng. Proc. 2024) for TurtleBot3 Burger."""
 
     def __init__(self):
         super().__init__('smc_controller')
 
+        # General parameters
         self.declare_parameter('control_rate', 20.0)
         self.declare_parameter('odom_topic', '/odometry/filtered')
         self.declare_parameter('frame_id', 'odom')
         self.declare_parameter('log_dir', os.path.expanduser('~/smc_logs'))
 
+        # Trajectory parameters
         self.declare_parameter('trajectory.amp_x', 0.5)
         self.declare_parameter('trajectory.amp_y', 0.5)
         self.declare_parameter('trajectory.freq_mult_x', 2.0)
         self.declare_parameter('trajectory.freq_mult_y', 1.0)
         self.declare_parameter('trajectory.offset_y', -0.7)
         self.declare_parameter('trajectory.omega', 0.11)
-        self.declare_parameter('trajectory.initial_lateral_offset', 0.0)
+        self.declare_parameter('trajectory.initial_lateral_offset', 0.2)
         self.declare_parameter('trajectory.align_to_robot_start', True)
         self.declare_parameter('trajectory.num_laps', 1.0)
 
+        # SMC parameters
         self.declare_parameter('smc.a', 0.12)
         self.declare_parameter('smc.lambda_p', 1.0)
         self.declare_parameter('smc.lambda_i', 0.55)
         self.declare_parameter('smc.lambda_d', 0.000001)
-        self.declare_parameter('smc.k', 0.12)
+        self.declare_parameter('smc.k', 0.18)
         self.declare_parameter('smc.k_adapt', 8.0)
-        self.declare_parameter('smc.k_max_mult', 2.5)
+        self.declare_parameter('smc.k_max_mult', 3.0)
         self.declare_parameter('smc.epsilon', 0.14)
-        self.declare_parameter('smc.integral_limit', 0.18)
+        self.declare_parameter('smc.integral_limit', 0.25)
         self.declare_parameter('smc.anti_windup_radius', 0.09)
         self.declare_parameter('smc.deriv_filter_alpha', 0.80)
         self.declare_parameter('smc.pos_filter_alpha', 0.0)
 
-        self.declare_parameter('obstacle_avoidance.enabled', True)
-        self.declare_parameter('obstacle_avoidance.detection_radius', 0.20)
-        self.declare_parameter('obstacle_avoidance.min_valid_range', 0.12)
-        self.declare_parameter('obstacle_avoidance.avoid_linear_vel', 0.05)
-        self.declare_parameter('obstacle_avoidance.avoid_angular_vel', 0.5)
+        # Modeled external disturbance (Gazebo simulation only)
+        self.declare_parameter('sim_disturbance.enabled', False)
+        self.declare_parameter('sim_disturbance.start_time_1', 15.0)
+        self.declare_parameter('sim_disturbance.duration_1', 2.5)
+        self.declare_parameter('sim_disturbance.linear_vel_1', -0.14)
+        self.declare_parameter('sim_disturbance.angular_vel_1', 0.55)
+        self.declare_parameter('sim_disturbance.start_time_2', 35.0)
+        self.declare_parameter('sim_disturbance.duration_2', 2.5)
+        self.declare_parameter('sim_disturbance.linear_vel_2', 0.10)
+        self.declare_parameter('sim_disturbance.angular_vel_2', -0.60)
 
-        self.declare_parameter('limits.min_linear_vel', 0.015)
+        # Actuator limits
+        self.declare_parameter('limits.min_linear_vel', -0.08)
         self.declare_parameter('limits.max_linear_vel', 0.22)
         self.declare_parameter('limits.max_angular_vel', 0.95)
         self.declare_parameter('limits.max_linear_accel', 0.45)
         self.declare_parameter('limits.max_angular_accel', 3.0)
 
+        # Load parameters
         self.rate = float(self.get_parameter('control_rate').value)
         self.odom_topic = str(self.get_parameter('odom_topic').value)
         self.frame_id = str(self.get_parameter('frame_id').value)
@@ -99,11 +107,15 @@ class SMCControllerNode(Node):
         self.alpha = float(self.get_parameter('smc.deriv_filter_alpha').value)
         self.pos_alpha = float(self.get_parameter('smc.pos_filter_alpha').value)
 
-        self.obs_enabled = bool(self.get_parameter('obstacle_avoidance.enabled').value)
-        self.obs_radius = float(self.get_parameter('obstacle_avoidance.detection_radius').value)
-        self.obs_min_range = float(self.get_parameter('obstacle_avoidance.min_valid_range').value)
-        self.obs_v = float(self.get_parameter('obstacle_avoidance.avoid_linear_vel').value)
-        self.obs_w = float(self.get_parameter('obstacle_avoidance.avoid_angular_vel').value)
+        self.sim_dist_enabled = bool(self.get_parameter('sim_disturbance.enabled').value)
+        self.dist_t1 = float(self.get_parameter('sim_disturbance.start_time_1').value)
+        self.dist_dt1 = float(self.get_parameter('sim_disturbance.duration_1').value)
+        self.dist_v1 = float(self.get_parameter('sim_disturbance.linear_vel_1').value)
+        self.dist_w1 = float(self.get_parameter('sim_disturbance.angular_vel_1').value)
+        self.dist_t2 = float(self.get_parameter('sim_disturbance.start_time_2').value)
+        self.dist_dt2 = float(self.get_parameter('sim_disturbance.duration_2').value)
+        self.dist_v2 = float(self.get_parameter('sim_disturbance.linear_vel_2').value)
+        self.dist_w2 = float(self.get_parameter('sim_disturbance.angular_vel_2').value)
 
         self.v_min = float(self.get_parameter('limits.min_linear_vel').value)
         self.v_max = float(self.get_parameter('limits.max_linear_vel').value)
@@ -122,27 +134,23 @@ class SMCControllerNode(Node):
         self.wz_body = 0.0
         self.odom_received = False
 
-        # Raw wheel odometry state (for slip logging)
+        # Raw wheel odometry (used to log wheel slip)
         self.wheel_x = float('nan')
         self.wheel_y = float('nan')
         self.wheel_psi = float('nan')
         self.wheel_init = None
         self.ekf_init = None
 
-        # Gazebo ground-truth state (NaN on real robot)
+        # Gazebo ground truth (NaN on real robot)
         self.gt_x = float('nan')
         self.gt_y = float('nan')
         self.gt_psi = float('nan')
 
-        self.obstacle_detected = False
-
-        # Subscriptions
+        # ROS 2 subscriptions and publishers
         self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 10)
         self.create_subscription(Odometry, '/odom', self.wheel_odom_callback, 10)
         self.create_subscription(ModelStates, '/gazebo/model_states', self.gazebo_callback, 10)
-        self.create_subscription(LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data)
 
-        # Publishers
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.desired_pose_pub = self.create_publisher(PoseStamped, '/smc/desired_pose', 10)
         self.error_pub = self.create_publisher(Float64MultiArray, '/smc/tracking_error', 10)
@@ -165,7 +173,7 @@ class SMCControllerNode(Node):
         self.traj_origin = np.zeros(2)
         self.traj_rot = np.eye(2)
 
-        # CSV Logger initialization
+        # Initialize CSV logger
         os.makedirs(self.log_dir, exist_ok=True)
         stamp_str = datetime.now().strftime('%Y%m%d_%H%M%S')
         self.csv_path = os.path.join(self.log_dir, f'smc_run_{stamp_str}.csv')
@@ -174,22 +182,20 @@ class SMCControllerNode(Node):
         self.csv_writer = csv.writer(self.csv_file)
         self.csv_writer.writerow([
             't',
-            # State (EKF + Wheel + Gazebo GT)
             'x_est', 'y_est', 'psi_est', 'vx_est', 'vy_est', 'wz_est',
             'x_wheel', 'y_wheel', 'psi_wheel',
             'x_gt', 'y_gt', 'psi_gt',
-            # Outputs & Errors
             'hx', 'hy', 'err_x', 'err_y', 'err_norm', 'sx', 'sy',
-            # Trajectory
             'xd', 'yd', 'psid', 'vxd', 'vyd',
-            # Inputs
-            'ua_v', 'ua_w', 'ud_v', 'ud_w', 'v_raw', 'w_raw', 'v_cmd', 'w_cmd', 'obstacle_active',
-            # Disturbances
+            'ua_v', 'ua_w', 'ud_v', 'ud_w', 'v_cmd', 'w_cmd',
+            'dist_v_sim', 'dist_w_sim',
             'dist_x_est', 'dist_y_est', 'dist_norm_est', 'wheel_slip_norm'
         ])
 
         self.create_timer(1.0 / self.rate, self.control_loop)
-        self.get_logger().info(f'SMC controller started. Logging to {self.csv_path}')
+        self.get_logger().info(
+            f'SMC controller started (sim_disturbance={self.sim_dist_enabled}). Logging to {self.csv_path}'
+        )
 
     def odom_callback(self, msg: Odometry):
         raw_x = msg.pose.pose.position.x
@@ -218,24 +224,6 @@ class SMCControllerNode(Node):
                 self.gt_y = msg.pose[i].position.y
                 self.gt_psi = yaw_from_quaternion(msg.pose[i].orientation)
                 return
-
-    def scan_callback(self, msg: LaserScan):
-        if not self.obs_enabled:
-            self.obstacle_detected = False
-            return
-
-        angle = msg.angle_min
-        hits = 0
-        for r in msg.ranges:
-            if math.isfinite(r) and self.obs_min_range <= r < self.obs_radius:
-                if math.cos(angle) >= 0.0:
-                    hits += 1
-                    if hits >= 3:
-                        self.obstacle_detected = True
-                        return
-            angle += msg.angle_increment
-
-        self.obstacle_detected = False
 
     def _compute_lap_duration(self) -> float:
         fx = Fraction(str(self.kx)).limit_denominator(100)
@@ -270,6 +258,26 @@ class SMCControllerNode(Node):
     def get_desired_state(self, t: float):
         p_raw, v_raw = self._raw_trajectory(t)
         return self.traj_origin + (self.traj_rot @ p_raw), self.traj_rot @ v_raw
+
+    def _compute_sim_disturbance(self, t: float):
+        """Smooth half-sine external disturbance pulses applied only in Gazebo simulation."""
+        if not self.sim_dist_enabled:
+            return 0.0, 0.0
+
+        d_v = 0.0
+        d_w = 0.0
+
+        if self.dist_t1 <= t <= (self.dist_t1 + self.dist_dt1) and self.dist_dt1 > 0.0:
+            profile = math.sin(math.pi * (t - self.dist_t1) / self.dist_dt1)
+            d_v += self.dist_v1 * profile
+            d_w += self.dist_w1 * profile
+
+        if self.dist_t2 <= t <= (self.dist_t2 + self.dist_dt2) and self.dist_dt2 > 0.0:
+            profile = math.sin(math.pi * (t - self.dist_t2) / self.dist_dt2)
+            d_v += self.dist_v2 * profile
+            d_w += self.dist_w2 * profile
+
+        return d_v, d_w
 
     def control_loop(self):
         if not self.odom_received:
@@ -312,6 +320,7 @@ class SMCControllerNode(Node):
             return
         self.last_time = now
 
+        # Desired trajectory state and tracking error
         hd, hd_dot = self.get_desired_state(t)
         psid = math.atan2(hd_dot[1], hd_dot[0])
         h = np.array([x + self.a * math.cos(psi), y + self.a * math.sin(psi)])
@@ -321,67 +330,64 @@ class SMCControllerNode(Node):
         if self.err_prev is None:
             self.err_prev = err.copy()
 
-        # Kinematic Jacobian J(psi)
+        # Conditional integration (anti-windup)
+        if err_norm < self.aw_radius:
+            self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
+
+        # Filtered error derivatives
+        raw_err_dot = (err - self.err_prev) / dt
+        self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot
+        err_dot = self.err_dot_filt
+
+        raw_err_ddot = (err_dot - self.err_dot_prev) / dt
+        self.err_ddot_filt = self.alpha * self.err_ddot_filt + (1.0 - self.alpha) * raw_err_ddot
+        err_ddot = np.clip(self.err_ddot_filt, -0.5, 0.5)
+
+        self.err_prev = err.copy()
+        self.err_dot_prev = err_dot.copy()
+
+        # PID sliding surface
+        s = self.lambda_p * err + self.lambda_i * self.err_int + self.lambda_d * err_dot
+
+        # Kinematic Jacobian J(psi) and its inverse
         J = np.array([
             [math.cos(psi), -self.a * math.sin(psi)],
             [math.sin(psi),  self.a * math.cos(psi)]
         ])
+        J_inv = np.array([
+            [math.cos(psi), math.sin(psi)],
+            [-math.sin(psi) / self.a, math.cos(psi) / self.a]
+        ])
 
-        if self.obstacle_detected:
-            ua = np.zeros(2)
-            ud = np.zeros(2)
-            U = np.array([self.obs_v, self.obs_w])
-            v_cmd = float(self.obs_v)
-            w_cmd = float(self.obs_w)
-            self.prev_v_cmd = v_cmd
-            self.prev_w_cmd = w_cmd
-            s = np.zeros(2)
-            self.err_prev = err.copy()
-        else:
-            if err_norm < self.aw_radius:
-                self.err_int = np.clip(self.err_int + err * dt, -self.int_limit, self.int_limit)
+        # Adaptive reaching gain
+        k_mult = min(1.0 + self.k_adapt * max(0.0, err_norm - 0.04), self.k_max_mult)
+        k_eff = self.k * k_mult
 
-            raw_err_dot = (err - self.err_prev) / dt
-            self.err_dot_filt = self.alpha * self.err_dot_filt + (1.0 - self.alpha) * raw_err_dot
-            err_dot = self.err_dot_filt
+        # Equivalent control (ua) + reaching control (ud)
+        term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
+        ua = J_inv @ term_ua
+        ud = J_inv @ (k_eff * np.tanh(s / self.epsilon))
+        U = ua + ud
 
-            raw_err_ddot = (err_dot - self.err_dot_prev) / dt
-            self.err_ddot_filt = self.alpha * self.err_ddot_filt + (1.0 - self.alpha) * raw_err_ddot
-            err_ddot = np.clip(self.err_ddot_filt, -0.5, 0.5)
+        # Startup ramp, velocity bounds, and acceleration limits
+        ramp = min(t / 2.0, 1.0)
+        target_v = float(np.clip(ramp * U[0], self.v_min, self.v_max))
+        target_w = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
 
-            self.err_prev = err.copy()
-            self.err_dot_prev = err_dot.copy()
+        dv_max = self.a_lin_max * dt
+        dw_max = self.a_ang_max * dt
+        v_cmd = float(np.clip(target_v, self.prev_v_cmd - dv_max, self.prev_v_cmd + dv_max))
+        w_cmd = float(np.clip(target_w, self.prev_w_cmd - dw_max, self.prev_w_cmd + dw_max))
 
-            s = self.lambda_p * err + self.lambda_i * self.err_int + self.lambda_d * err_dot
+        self.prev_v_cmd = v_cmd
+        self.prev_w_cmd = w_cmd
 
-            J_inv = np.array([
-                [math.cos(psi), math.sin(psi)],
-                [-math.sin(psi) / self.a, math.cos(psi) / self.a]
-            ])
-
-            k_mult = min(1.0 + self.k_adapt * max(0.0, err_norm - 0.04), self.k_max_mult)
-            k_eff = self.k * k_mult
-
-            term_ua = hd_dot + (self.lambda_i / self.lambda_p) * err + (self.lambda_d / self.lambda_p) * err_ddot
-            ua = J_inv @ term_ua
-            ud = J_inv @ (k_eff * np.tanh(s / self.epsilon))
-            U = ua + ud
-
-            ramp = min(t / 2.0, 1.0)
-            target_v = float(np.clip(ramp * U[0], ramp * self.v_min, self.v_max))
-            target_w = float(np.clip(ramp * U[1], -self.w_max, self.w_max))
-
-            dv_max = self.a_lin_max * dt
-            dw_max = self.a_ang_max * dt
-            v_cmd = float(np.clip(target_v, self.prev_v_cmd - dv_max, self.prev_v_cmd + dv_max))
-            w_cmd = float(np.clip(target_w, self.prev_w_cmd - dw_max, self.prev_w_cmd + dw_max))
-
-            self.prev_v_cmd = v_cmd
-            self.prev_w_cmd = w_cmd
+        # Add modeled external disturbance in Gazebo simulation only
+        dist_v_sim, dist_w_sim = self._compute_sim_disturbance(t)
 
         cmd = Twist()
-        cmd.linear.x = v_cmd
-        cmd.angular.z = w_cmd
+        cmd.linear.x = v_cmd + dist_v_sim
+        cmd.angular.z = w_cmd + dist_w_sim
         self.cmd_pub.publish(cmd)
 
         # Estimate kinematic disturbance: d_hat = h_dot_measured - J(psi) * u_cmd
@@ -396,7 +402,7 @@ class SMCControllerNode(Node):
         self.dist_filt = 0.7 * self.dist_filt + 0.3 * raw_dist
         dist_norm = float(np.linalg.norm(self.dist_filt))
 
-        # Cumulative slip / push displacement between EKF and raw wheel odometry
+        # Cumulative slip displacement between EKF and raw wheel odometry
         if self.wheel_init is not None and math.isfinite(self.wheel_x):
             ekf_disp = np.array([x, y]) - self.ekf_init
             wheel_disp = np.array([self.wheel_x, self.wheel_y]) - self.wheel_init
@@ -404,7 +410,7 @@ class SMCControllerNode(Node):
         else:
             slip_norm = float('nan')
 
-        # Write synchronized log row
+        # Save log row
         self.csv_writer.writerow([
             f'{t:.4f}',
             f'{x:.5f}', f'{y:.5f}', f'{psi:.5f}',
@@ -417,14 +423,14 @@ class SMCControllerNode(Node):
             f'{hd[0]:.5f}', f'{hd[1]:.5f}', f'{psid:.5f}',
             f'{hd_dot[0]:.5f}', f'{hd_dot[1]:.5f}',
             f'{ua[0]:.5f}', f'{ua[1]:.5f}', f'{ud[0]:.5f}', f'{ud[1]:.5f}',
-            f'{U[0]:.5f}', f'{U[1]:.5f}', f'{v_cmd:.5f}', f'{w_cmd:.5f}',
-            int(self.obstacle_detected),
+            f'{v_cmd:.5f}', f'{w_cmd:.5f}',
+            f'{dist_v_sim:.5f}', f'{dist_w_sim:.5f}',
             f'{self.dist_filt[0]:.5f}', f'{self.dist_filt[1]:.5f}',
             f'{dist_norm:.5f}', f'{slip_norm:.5f}'
         ])
         self.csv_file.flush()
 
-        # Publish visualization messages
+        # Publish desired pose and tracking error
         des_msg = PoseStamped()
         des_msg.header.stamp = now.to_msg()
         des_msg.header.frame_id = self.frame_id

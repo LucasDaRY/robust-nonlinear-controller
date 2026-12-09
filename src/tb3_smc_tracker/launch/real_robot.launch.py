@@ -9,7 +9,7 @@ from launch_ros.actions import Node
 
 
 def ensure_rf2o_installed():
-    """Download and install/build rf2o_laser_odometry if not found in the ROS 2 environment."""
+    """Install or build rf2o_laser_odometry if not available in the ROS 2 environment."""
     try:
         get_package_share_directory('rf2o_laser_odometry')
     except PackageNotFoundError:
@@ -90,12 +90,12 @@ def generate_launch_description():
 
     delayed_localization = TimerAction(period=1.5, actions=[node_rf2o, node_ekf])
 
-    # 4. Non-linear Sliding Mode Controller
+    # 4. Non-linear Sliding Mode Controller (artificial disturbance disabled on real hardware)
     node_smc = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
         name='smc_controller',
-        parameters=[smc_params, {'use_sim_time': use_sim_time}],
+        parameters=[smc_params, {'use_sim_time': use_sim_time, 'sim_disturbance.enabled': False}],
         output='screen',
     )
 

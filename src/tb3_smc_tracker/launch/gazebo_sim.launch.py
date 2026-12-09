@@ -10,7 +10,7 @@ from launch_ros.actions import Node
 
 
 def ensure_rf2o_installed():
-    """Download and install/build rf2o_laser_odometry if not found in the ROS 2 environment."""
+    """Install or build rf2o_laser_odometry if not available in the ROS 2 environment."""
     try:
         get_package_share_directory('rf2o_laser_odometry')
     except PackageNotFoundError:
@@ -118,7 +118,7 @@ def generate_launch_description():
             'base_frame_id': 'base_footprint',
             'odom_frame_id': 'odom_rf2o',
             'init_pose_from_topic': '',
-            'freq': 5.0,
+            'freq': 10.0,
             'use_sim_time': True,
         }],
         output='screen',
@@ -135,11 +135,12 @@ def generate_launch_description():
 
     delayed_localization = TimerAction(period=6.0, actions=[node_rf2o, node_ekf])
 
+    # Enable modeled external disturbance in Gazebo simulation
     node_smc = Node(
         package='tb3_smc_tracker',
         executable='smc_controller',
         name='smc_controller',
-        parameters=[smc_params, {'use_sim_time': True}],
+        parameters=[smc_params, {'use_sim_time': True, 'sim_disturbance.enabled': True}],
         output='screen',
     )
 
