@@ -10,5 +10,5 @@ venv/
 
 .vscode/
 
-trajectory_data.csv
-trajectory_result.png
+*.csv
+*.png
