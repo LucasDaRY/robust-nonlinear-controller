@@ -1,5 +1,7 @@
 # Sliding Mode Control (SMC) for TurtleBot3 Burger
 
+Project of LAMOULLER Clément, DAVID Lucas, PARIZOT Luan & FERRIER Simon in 5A Rob Engineering
+
 A **ROS 2 Humble** (Ubuntu 22.04) implementation of a non-linear **Sliding Mode Controller (SMC with a PID sliding surface)** for robust trajectory tracking on a **TurtleBot3 Burger**, based on Riera et al. (*Eng. Proc.* 2024).
 
 The package combines an **EKF pose estimation pipeline (`rf2o_laser_odometry` + IMU)** to detect wheel slip and external pushes, a continuous non-linear control law with adaptive reaching gain, automatic 20 Hz CSV logging, and a UHD plotting script.
